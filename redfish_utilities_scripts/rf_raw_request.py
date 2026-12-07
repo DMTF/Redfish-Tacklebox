@@ -1,4 +1,3 @@
-#! /usr/bin/python
 # Copyright Notice:
 # Copyright 2019-2026 DMTF. All rights reserved.
 # License: BSD 3-Clause License. For full text see link: https://github.com/DMTF/Redfish-Tacklebox/blob/main/LICENSE.md
@@ -14,10 +13,12 @@ Brief : This script performs a raw request specified by the user
 import argparse
 import json
 import os
-import redfish
-import redfish_utilities
 import sys
+
+import redfish
 from redfish.messages import RedfishPasswordChangeRequiredError
+
+import redfish_utilities
 
 
 def ifmatch_header(redfish_obj, path, headers=None):
@@ -40,7 +41,7 @@ def ifmatch_header(redfish_obj, path, headers=None):
         etag = response.getheader("ETag")
         if etag is not None:
             headers["If-Match"] = etag
-    except Exception:
+    except Exception:   # noqa: BLE001, S110
         pass
     return headers
 
@@ -98,7 +99,7 @@ else:
     # Not a file; either JSON or a raw string
     try:
         body = json.loads(args.body)
-    except Exception:
+    except Exception:   # noqa: BLE001
         body = args.body
 if body is None:
     # Default case if nothing resolves (empty JSON object)
@@ -123,16 +124,16 @@ else:
 
 # Print HTTP status and headers
 if args.verbose:
-    print("HTTP {}".format(resp.status))
+    print(f"HTTP {resp.status}")
     for header in resp.getheaders():
-        print("{}: {}".format(header[0], header[1]))
+        print(f"{header[0]}: {header[1]}")
     print()
 
 # Print the response
 if resp.status != 204:
     try:
         print(json.dumps(resp.dict, sort_keys=True, indent=4, separators=(",", ": ")))
-    except Exception:
+    except Exception:   # noqa: BLE001
         # The response is either malformed JSON or not JSON at all
         print(resp.text)
 else:

@@ -1,4 +1,3 @@
-#! /usr/bin/python
 # Copyright Notice:
 # Copyright 2019-2026 DMTF. All rights reserved.
 # License: BSD 3-Clause License. For full text see link: https://github.com/DMTF/Redfish-Tacklebox/blob/main/LICENSE.md
@@ -12,39 +11,8 @@ Brief : This file contains the definitions and functionalities for managing
         certificates on a Redfish service
 """
 
+from . import exceptions
 from .messages import verify_response
-
-
-class RedfishCertificateServiceNotFoundError(Exception):
-    """
-    Raised when the certificate service cannot be found
-    """
-
-    pass
-
-
-class RedfishCertificateLocationsNotFoundError(Exception):
-    """
-    Raised when the certificate locations cannot be found
-    """
-
-    pass
-
-
-class RedfishGenerateCSRActionNotFoundError(Exception):
-    """
-    Raised when the GenerateCSR action cannot be found
-    """
-
-    pass
-
-
-class RedfishReplaceCertificateActionNotFoundError(Exception):
-    """
-    Raised when the ReplaceCertificate action cannot be found
-    """
-
-    pass
 
 
 def get_all_certificates(context):
@@ -61,9 +29,9 @@ def get_all_certificates(context):
     certificate_list = []
 
     # Get the certificate locations
-    certificate_service = get_certificate_service(context)
+    certificate_service = _get_certificate_service(context)
     if "CertificateLocations" not in certificate_service:
-        raise RedfishCertificateLocationsNotFoundError("Service does not contain certificate locations")
+        raise exceptions.RedfishNotImplemented("Service does not contain certificate locations")
     certificate_locations = context.get(certificate_service["CertificateLocations"]["@odata.id"])
     verify_response(certificate_locations)
 
@@ -100,11 +68,16 @@ def print_certificates(certificate_list, details=False):
         details: True to print all the detailed info
     """
 
+    if len(certificate_list) == 0:
+        print("No certificates found")
+        print()
+        return
+
     # Go through each certificate
     for certificate in certificate_list:
         print("Certificate: {}".format(certificate["URI"]))
-        print("  Subject: {}".format(build_identifier_string(certificate["Subject"])))
-        print("  Issuer: {}".format(build_identifier_string(certificate["Issuer"])))
+        print("  Subject: {}".format(_build_identifier_string(certificate["Subject"])))
+        print("  Issuer: {}".format(_build_identifier_string(certificate["Issuer"])))
         print(
             "  Valid Not Before: {}, Valid Not After: {}".format(
                 certificate["ValidNotBefore"], certificate["ValidNotAfter"]
@@ -123,7 +96,7 @@ def print_certificates(certificate_list, details=False):
                 print("  Fingerprint Hash Algorithm: {}".format(certificate["FingerprintHashAlgorithm"]))
             if certificate["SignatureAlgorithm"] is not None:
                 print("  Signature Algorithm: {}".format(certificate["SignatureAlgorithm"]))
-        print("")
+        print()
 
 
 def get_generate_csr_info(context):
@@ -139,11 +112,11 @@ def get_generate_csr_info(context):
     """
 
     # Check that there is a GenerateCSR action
-    certificate_service = get_certificate_service(context)
+    certificate_service = _get_certificate_service(context)
     if "Actions" not in certificate_service:
-        raise RedfishGenerateCSRActionNotFoundError("Service does not support the GenerateCSR action")
+        raise exceptions.RedfishNotImplemented("Service does not support the GenerateCSR action")
     if "#CertificateService.GenerateCSR" not in certificate_service["Actions"]:
-        raise RedfishGenerateCSRActionNotFoundError("Service does not support the GenerateCSR action")
+        raise exceptions.RedfishNotImplemented("Service does not support the GenerateCSR action")
 
     # Extract the info about the GenerateCSR action
     generate_csr_action = certificate_service["Actions"]["#CertificateService.GenerateCSR"]
@@ -196,7 +169,7 @@ def generate_csr(
     """
 
     # Locate the GenerateCSR action
-    generate_csr_uri, generate_csr_parameters = get_generate_csr_info(context)
+    generate_csr_uri, _ = get_generate_csr_info(context)
 
     # Build the payload
     payload = {
@@ -275,11 +248,11 @@ def install_certificate(context, destination, cert_file, key_file=None):
         # Individual certificate; perform a replacement operation from the certificate service
 
         # Locate the ReplaceCertificate action
-        certificate_service = get_certificate_service(context)
+        certificate_service = _get_certificate_service(context)
         if "Actions" not in certificate_service:
-            raise RedfishReplaceCertificateActionNotFoundError("Service does not support the ReplaceCertificate action")
+            raise exceptions.RedfishNotImplemented("Service does not support the ReplaceCertificate action")
         if "#CertificateService.ReplaceCertificate" not in certificate_service["Actions"]:
-            raise RedfishReplaceCertificateActionNotFoundError("Service does not support the ReplaceCertificate action")
+            raise exceptions.RedfishNotImplemented("Service does not support the ReplaceCertificate action")
         destination = certificate_service["Actions"]["#CertificateService.ReplaceCertificate"]["target"]
 
     # Install the certificate
@@ -306,7 +279,7 @@ def delete_certificate(context, certificate):
     return response
 
 
-def get_certificate_service(context):
+def _get_certificate_service(context):
     """
     Collects the certificate service information from a Redfish service
 
@@ -318,18 +291,17 @@ def get_certificate_service(context):
     """
 
     # Get the service root to find the certificate service
-    service_root = context.get("/redfish/v1/")
-    if "CertificateService" not in service_root.dict:
+    if "CertificateService" not in context.root_resp.dict:
         # No event service
-        raise RedfishCertificateServiceNotFoundError("Service does not contain a certificate service")
+        raise exceptions.RedfishNotImplemented("Service does not contain a certificate service")
 
     # Get the certificate service
-    certificate_service = context.get(service_root.dict["CertificateService"]["@odata.id"])
+    certificate_service = context.get(context.root_resp.dict["CertificateService"]["@odata.id"])
     verify_response(certificate_service)
     return certificate_service.dict
 
 
-def build_identifier_string(identifier):
+def _build_identifier_string(identifier):
     """
     Creates an identifier string for a subject or issuer object
 
@@ -351,7 +323,7 @@ def build_identifier_string(identifier):
     }
 
     strings = []
-    for map in field_map:
-        if map in identifier and identifier[map] is not None:
-            strings.append("{}={}".format(field_map[map], identifier[map]))
+    for field, value in field_map.items():
+        if field in identifier and identifier[field] is not None:
+            strings.append(f"{value}={identifier[field]}")
     return ", ".join(strings)

@@ -1,4 +1,3 @@
-#! /usr/bin/python
 # Copyright Notice:
 # Copyright 2019-2026 DMTF. All rights reserved.
 # License: BSD 3-Clause License. For full text see link: https://github.com/DMTF/Redfish-Tacklebox/blob/main/LICENSE.md
@@ -11,6 +10,9 @@ File : sensors.py
 Brief : This file contains the definitions and functionalities for scanning a
         Redfish service's Power and Thermal properties for sensor readings
 """
+
+from .collections import get_collection_members
+from .messages import verify_response
 
 
 def get_sensors(context, use_id=False):
@@ -28,166 +30,72 @@ def get_sensors(context, use_id=False):
     sensor_list = []
 
     # Get the service root to find the chassis collection
-    service_root = context.get("/redfish/v1/")
-    if "Chassis" not in service_root.dict:
+    if "Chassis" not in context.root_resp.dict:
         # No chassis collection
         return sensor_list
 
     # Get the chassis collection and iterate through its collection
-    chassis_col = context.get(service_root.dict["Chassis"]["@odata.id"])
-    for chassis_member in chassis_col.dict["Members"]:
-        chassis = context.get(chassis_member["@odata.id"])
-
-        chassis_name = "Chassis " + chassis.dict["Id"]
-        if use_id is False and "Name" in chassis.dict:
-            chassis_name = chassis.dict["Name"]
+    chassis_col = get_collection_members(context, context.root_resp.dict["Chassis"]["@odata.id"])
+    for chassis in chassis_col:
+        chassis_name = "Chassis " + chassis["Id"]
+        if use_id is False and "Name" in chassis:
+            chassis_name = chassis["Name"]
 
         # Get the chassis status
         chassis_instance = {"ChassisName": chassis_name, "Readings": []}
         sensor_list.append(chassis_instance)
-        get_discrete_status("State", chassis.dict, chassis_instance["Readings"])
+        get_discrete_status("State", chassis, chassis_instance["Readings"])
 
         # If the chassis contains any of the newer power/thermal models, scan based on the common sensor model
         if (
-            "EnvironmentMetrics" in chassis.dict
-            or "PowerSubsystem" in chassis.dict
-            or "ThermalSubsystem" in chassis.dict
-            or "Sensors" in chassis.dict
+            "EnvironmentMetrics" in chassis
+            or "PowerSubsystem" in chassis
+            or "ThermalSubsystem" in chassis
+            or "Sensors" in chassis
         ):
             # Get readings from the EnvironmentMetrics resource if available
-            if "EnvironmentMetrics" in chassis.dict:
-                environment = context.get(chassis.dict["EnvironmentMetrics"]["@odata.id"])
-                get_excerpt_status(
-                    chassis_instance["ChassisName"],
-                    "TemperatureCelsius",
-                    "Cel",
-                    environment.dict,
-                    chassis_instance["Readings"],
-                )
-                get_excerpt_status(
-                    chassis_instance["ChassisName"],
-                    "HumidityPercent",
-                    "%",
-                    environment.dict,
-                    chassis_instance["Readings"],
-                )
-                get_excerpt_status(
-                    chassis_instance["ChassisName"], "PowerWatts", "W", environment.dict, chassis_instance["Readings"]
-                )
-                get_excerpt_status(
-                    chassis_instance["ChassisName"], "EnergykWh", "kW.h", environment.dict, chassis_instance["Readings"]
-                )
-                get_excerpt_status(
-                    chassis_instance["ChassisName"],
-                    "PowerLoadPercent",
-                    "%",
-                    environment.dict,
-                    chassis_instance["Readings"],
-                )
-                get_excerpt_status(
-                    chassis_instance["ChassisName"],
-                    "DewPointCelsius",
-                    "Cel",
-                    environment.dict,
-                    chassis_instance["Readings"],
-                )
+            if "EnvironmentMetrics" in chassis:
+                environment = context.get(chassis["EnvironmentMetrics"]["@odata.id"])
+                #verify_response(environment)
+                for field in environment.dict:
+                    get_excerpt_status(chassis_instance["ChassisName"], field, environment.dict, chassis_instance["Readings"])
 
             # Get readings from the PowerSubsystem resource if available
-            if "PowerSubsystem" in chassis.dict:
-                power = context.get(chassis.dict["PowerSubsystem"]["@odata.id"])
+            if "PowerSubsystem" in chassis:
+                power = context.get(chassis["PowerSubsystem"]["@odata.id"])
+                verify_response(power)
 
                 # Add information for each power supply reported
                 if "PowerSupplies" in power.dict:
-                    power_supplies = context.get(power.dict["PowerSupplies"]["@odata.id"])
-                    for power_supply_member in power_supplies.dict["Members"]:
-                        power_supply = context.get(power_supply_member["@odata.id"])
-                        power_supply_name = "Power Supply " + power_supply.dict["Id"]
-                        if use_id is False and "Name" in power_supply.dict:
-                            power_supply_name = power_supply.dict["Name"]
+                    power_supplies = get_collection_members(context, power.dict["PowerSupplies"]["@odata.id"])
+                    for power_supply in power_supplies:
+                        power_supply_name = "Power Supply " + power_supply["Id"]
+                        if use_id is False and "Name" in power_supply:
+                            power_supply_name = power_supply["Name"]
                         get_discrete_status(
-                            power_supply_name + " State", power_supply.dict, chassis_instance["Readings"]
+                            power_supply_name + " State", power_supply, chassis_instance["Readings"]
                         )
-                        if "Metrics" in power_supply.dict:
-                            metrics = context.get(power_supply.dict["Metrics"]["@odata.id"])
-                            get_excerpt_status(
-                                power_supply_name, "InputVoltage", "V", metrics.dict, chassis_instance["Readings"]
-                            )
-                            get_excerpt_status(
-                                power_supply_name, "InputCurrentAmps", "A", metrics.dict, chassis_instance["Readings"]
-                            )
-                            get_excerpt_status(
-                                power_supply_name, "InputPowerWatts", "W", metrics.dict, chassis_instance["Readings"]
-                            )
-                            get_excerpt_status(
-                                power_supply_name, "EnergykWh", "kW.h", metrics.dict, chassis_instance["Readings"]
-                            )
-                            get_excerpt_status(
-                                power_supply_name, "FrequencyHz", "Hz", metrics.dict, chassis_instance["Readings"]
-                            )
-                            get_excerpt_status(
-                                power_supply_name, "OutputPowerWatts", "W", metrics.dict, chassis_instance["Readings"]
-                            )
-                            get_excerpt_status(
-                                power_supply_name, "RailVoltage", "V", metrics.dict, chassis_instance["Readings"]
-                            )
-                            get_excerpt_status(
-                                power_supply_name, "RailCurrentAmps", "A", metrics.dict, chassis_instance["Readings"]
-                            )
-                            get_excerpt_status(
-                                power_supply_name, "RailPowerWatts", "W", metrics.dict, chassis_instance["Readings"]
-                            )
-                            get_excerpt_status(
-                                power_supply_name,
-                                "TemperatureCelsius",
-                                "Cel",
-                                metrics.dict,
-                                chassis_instance["Readings"],
-                            )
-                            get_excerpt_status(
-                                power_supply_name, "FanSpeedPercent", "%", metrics.dict, chassis_instance["Readings"]
-                            )
+                        if "Metrics" in power_supply:
+                            metrics = context.get(power_supply["Metrics"]["@odata.id"])
+                            verify_response(metrics)
+                            for field in metrics.dict:
+                                get_excerpt_status(power_supply_name, field, metrics.dict, chassis_instance["Readings"])
 
                 # Add information for each battery reported
                 if "Batteries" in power.dict:
-                    batteries = context.get(power.dict["Batteries"]["@odata.id"])
-                    for battery_member in batteries.dict["Members"]:
-                        battery = context.get(battery_member["@odata.id"])
-                        battery_name = "Battery " + battery.dict["Id"]
-                        if use_id is False and "Name" in battery.dict:
-                            battery_name = battery.dict["Name"]
-                        get_discrete_status(battery_name + " State", battery.dict, chassis_instance["Readings"])
-                        get_excerpt_status(
-                            battery_name, "StateOfHealthPercent", "%", battery.dict, chassis_instance["Readings"]
-                        )
-                        if "Metrics" in battery.dict:
-                            metrics = context.get(battery.dict["Metrics"]["@odata.id"])
-                            get_excerpt_status(
-                                battery_name, "InputVoltage", "V", metrics.dict, chassis_instance["Readings"]
-                            )
-                            get_excerpt_status(
-                                battery_name, "InputCurrentAmps", "A", metrics.dict, chassis_instance["Readings"]
-                            )
-                            get_excerpt_status(
-                                battery_name, "OutputVoltages", "V", metrics.dict, chassis_instance["Readings"]
-                            )
-                            get_excerpt_status(
-                                battery_name, "OutputCurrentAmps", "A", metrics.dict, chassis_instance["Readings"]
-                            )
-                            get_excerpt_status(
-                                battery_name, "StoredEnergyWattHours", "W.h", metrics.dict, chassis_instance["Readings"]
-                            )
-                            get_excerpt_status(
-                                battery_name, "StoredChargeAmpHours", "A.h", metrics.dict, chassis_instance["Readings"]
-                            )
-                            get_excerpt_status(
-                                battery_name, "TemperatureCelsius", "Cel", metrics.dict, chassis_instance["Readings"]
-                            )
-                            get_excerpt_status(
-                                battery_name, "ChargePercent", "%", metrics.dict, chassis_instance["Readings"]
-                            )
-                            get_excerpt_status(
-                                battery_name, "CellVoltages", "V", metrics.dict, chassis_instance["Readings"]
-                            )
+                    batteries = get_collection_members(context, power.dict["Batteries"]["@odata.id"])
+                    for battery in batteries:
+                        battery_name = "Battery " + battery["Id"]
+                        if use_id is False and "Name" in battery:
+                            battery_name = battery["Name"]
+                        get_discrete_status(battery_name + " State", battery, chassis_instance["Readings"])
+                        for field in battery:
+                            get_excerpt_status(battery_name, field, battery, chassis_instance["Readings"])
+                        if "Metrics" in battery:
+                            metrics = context.get(battery["Metrics"]["@odata.id"])
+                            verify_response(metrics)
+                            for field in metrics.dict:
+                                get_excerpt_status(battery_name, field, metrics.dict, chassis_instance["Readings"])
 
                 # Add information for each of the redundancy groups reported
                 if "PowerSupplyRedundancy" in power.dict:
@@ -198,52 +106,28 @@ def get_sensors(context, use_id=False):
                         get_discrete_status(redundancy_name, redundancy, chassis_instance["Readings"])
 
             # Get readings from the ThermalSubsystem resource if available
-            if "ThermalSubsystem" in chassis.dict:
-                thermal = context.get(chassis.dict["ThermalSubsystem"]["@odata.id"])
+            if "ThermalSubsystem" in chassis:
+                thermal = context.get(chassis["ThermalSubsystem"]["@odata.id"])
+                verify_response(thermal)
 
                 # Add overall thermal metrics
                 if "ThermalMetrics" in thermal.dict:
                     metrics = context.get(thermal.dict["ThermalMetrics"]["@odata.id"])
+                    #verify_response(metrics)
                     if "TemperatureSummaryCelsius" in metrics.dict:
-                        get_excerpt_status(
-                            chassis_instance["ChassisName"],
-                            "Internal",
-                            "Cel",
-                            metrics.dict["TemperatureSummaryCelsius"],
-                            chassis_instance["Readings"],
-                        )
-                        get_excerpt_status(
-                            chassis_instance["ChassisName"],
-                            "Intake",
-                            "Cel",
-                            metrics.dict["TemperatureSummaryCelsius"],
-                            chassis_instance["Readings"],
-                        )
-                        get_excerpt_status(
-                            chassis_instance["ChassisName"],
-                            "Exhaust",
-                            "Cel",
-                            metrics.dict["TemperatureSummaryCelsius"],
-                            chassis_instance["Readings"],
-                        )
-                        get_excerpt_status(
-                            chassis_instance["ChassisName"],
-                            "Ambient",
-                            "Cel",
-                            metrics.dict["TemperatureSummaryCelsius"],
-                            chassis_instance["Readings"],
-                        )
+                        for field in ["Internal", "Intake", "Exhaust", "Ambient"]:
+                            get_excerpt_status(chassis_instance["ChassisName"], field, metrics.dict["TemperatureSummaryCelsius"], chassis_instance["Readings"])
 
                 # Add information for each fan reported
                 if "Fans" in thermal.dict:
-                    fans = context.get(thermal.dict["Fans"]["@odata.id"])
-                    for fan_member in fans.dict["Members"]:
-                        fan = context.get(fan_member["@odata.id"])
-                        fan_name = "Fan " + fan.dict["Id"]
-                        if use_id is False and "Name" in fan.dict:
-                            fan_name = fan.dict["Name"]
-                        get_discrete_status(fan_name + " State", fan.dict, chassis_instance["Readings"])
-                        get_excerpt_status(fan_name, "SpeedPercent", "%", fan.dict, chassis_instance["Readings"])
+                    fans = get_collection_members(context, thermal.dict["Fans"]["@odata.id"])
+                    for fan in fans:
+                        fan_name = "Fan " + fan["Id"]
+                        if use_id is False and "Name" in fan:
+                            fan_name = fan["Name"]
+                        get_discrete_status(fan_name + " State", fan, chassis_instance["Readings"])
+                        for field in fan:
+                            get_excerpt_status(fan_name, field, fan, chassis_instance["Readings"])
 
                 # Add information for each of the redundancy groups reported
                 if "FanRedundancy" in thermal.dict:
@@ -254,17 +138,17 @@ def get_sensors(context, use_id=False):
                         get_discrete_status(redundancy_name, redundancy, chassis_instance["Readings"])
 
             # Get all sensor readings if available
-            if "Sensors" in chassis.dict:
-                sensors = context.get(chassis.dict["Sensors"]["@odata.id"])
-                for sensor_member in sensors.dict["Members"]:
-                    sensor = context.get(sensor_member["@odata.id"])
-                    get_sensor_status(sensor.dict, chassis_instance["Readings"], use_id=use_id)
+            if "Sensors" in chassis:
+                sensors = get_collection_members(context, chassis["Sensors"]["@odata.id"])
+                for sensor in sensors:
+                    get_sensor_status(sensor, chassis_instance["Readings"], use_id=use_id)
 
         # Older power/thermal models
         else:
             # Get readings from the Power resource if available
-            if "Power" in chassis.dict:
-                power = context.get(chassis.dict["Power"]["@odata.id"])
+            if "Power" in chassis:
+                power = context.get(chassis["Power"]["@odata.id"])
+                verify_response(power)
 
                 # Add information for each power supply reported
                 if "PowerSupplies" in power.dict:
@@ -303,8 +187,9 @@ def get_sensors(context, use_id=False):
                         get_discrete_status(redundancy_name, redundancy, chassis_instance["Readings"])
 
             # Get readings from the Thermal resource if available
-            if "Thermal" in chassis.dict:
-                thermal = context.get(chassis.dict["Thermal"]["@odata.id"])
+            if "Thermal" in chassis:
+                thermal = context.get(chassis["Thermal"]["@odata.id"])
+                verify_response(thermal)
 
                 # Add information for each of the temperatures reported
                 if "Temperatures" in thermal.dict:
@@ -432,7 +317,7 @@ def get_analog_status_small(name, field, units, object, readings):
         return
 
     reading = {
-        "Name": "{} {}".format(name, field),
+        "Name": f"{name} {field}",
         "Reading": object[field],
         "Units": units,
         "State": None,
@@ -449,14 +334,13 @@ def get_analog_status_small(name, field, units, object, readings):
     readings.append(reading)
 
 
-def get_excerpt_status(name, field, units, object, readings):
+def get_excerpt_status(name, field, object, readings):
     """
     Builds an analog reading based on an excerpt
 
     Args:
         name: The name to apply to the reading
         field: The field with the reading
-        units: The units of measure for the reading
         object: The object to parse
         readings: The list of readings to update
     """
@@ -464,11 +348,35 @@ def get_excerpt_status(name, field, units, object, readings):
     if field not in object:
         return
 
+    units = None
+    if field.endswith("WattHours"):
+        units = "W.h"
+    elif field.endswith("AmpHours"):
+        units = "A.h"
+    elif field.endswith("kWh"):
+        units = "kW.h"
+    elif field.endswith("Watts"):
+        units = "W"
+    elif field.endswith("Celsius") or field == "Intake" or field == "Ambient" or field == "Exhaust" or field == "Internal":
+        units = "Cel"
+    elif field.endswith("Percent"):
+        units = "%"
+    elif field.endswith(("Voltage", "Voltages")):
+        units = "V"
+    elif field.endswith("CurrentAmps"):
+        units = "A"
+    elif field.endswith("Hz"):
+        units = "Hz"
+    else:
+        return
+
     if isinstance(object[field], list):
         for i, item in enumerate(object[field]):
+            if not isinstance(item, dict):
+                return
             if "DataSourceUri" not in item:
                 reading = {
-                    "Name": "{} {} {}".format(name, field, i),
+                    "Name": f"{name} {field} {i}",
                     "Reading": item.get("Reading", None),
                     "Units": units,
                     "State": None,
@@ -482,23 +390,22 @@ def get_excerpt_status(name, field, units, object, readings):
                     "PhysicalContext": None,
                 }
                 readings.append(reading)
-    else:
-        if "DataSourceUri" not in object[field]:
-            reading = {
-                "Name": "{} {}".format(name, field),
-                "Reading": object[field].get("Reading", None),
-                "Units": units,
-                "State": None,
-                "Health": None,
-                "LowerFatal": None,
-                "LowerCritical": None,
-                "LowerCaution": None,
-                "UpperCaution": None,
-                "UpperCritical": None,
-                "UpperFatal": None,
-                "PhysicalContext": None,
-            }
-            readings.append(reading)
+    elif isinstance(object[field], dict) and "DataSourceUri" not in object[field]:
+        reading = {
+            "Name": f"{name} {field}",
+            "Reading": object[field].get("Reading", None),
+            "Units": units,
+            "State": None,
+            "Health": None,
+            "LowerFatal": None,
+            "LowerCritical": None,
+            "LowerCaution": None,
+            "UpperCaution": None,
+            "UpperCritical": None,
+            "UpperFatal": None,
+            "PhysicalContext": None,
+        }
+        readings.append(reading)
 
 
 def get_sensor_status(sensor, readings, use_id=False):
@@ -609,6 +516,8 @@ def print_sensors(sensor_list):
                 else:
                     if reading[item] is None:
                         reading_pr[item] = "N/A"
+                    elif isinstance(reading[item], float):
+                        reading_pr[item] = f"{reading[item]:.2f}"
                     else:
                         reading_pr[item] = str(reading[item])
 
@@ -627,4 +536,4 @@ def print_sensors(sensor_list):
                     reading_pr["PhysicalContext"],
                 )
             )
-        print("")
+        print()

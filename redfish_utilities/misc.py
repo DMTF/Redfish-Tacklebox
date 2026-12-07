@@ -1,4 +1,3 @@
-#! /usr/bin/python
 # Copyright Notice:
 # Copyright 2019-2026 DMTF. All rights reserved.
 # License: BSD 3-Clause License. For full text see link: https://github.com/DMTF/Redfish-Tacklebox/blob/main/LICENSE.md
@@ -29,7 +28,6 @@ def logout(context, ignore_error=False):
                 pass
             else:
                 raise
-    return
 
 
 def print_password_change_required_and_logout(context, args):
@@ -43,9 +41,6 @@ def print_password_change_required_and_logout(context, args):
 
     print("Password change required.  To set a new password, run the following:")
     print(
-        "rf_accounts.py -r {} -u {} -p <old password> --setpassword {} <new password>".format(
-            args.rhost, args.user, args.user
-        )
+        f"rf_accounts.py -r {args.rhost} -u {args.user} -p <old password> --setpassword {args.user} <new password>"
     )
     logout(context, ignore_error=True)  # Some services do not allow session logout in this condition
-    return

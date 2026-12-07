@@ -1,4 +1,3 @@
-#! /usr/bin/python
 # Copyright Notice:
 # Copyright 2019-2026 DMTF. All rights reserved.
 # License: BSD 3-Clause License. For full text see link: https://github.com/DMTF/Redfish-Tacklebox/blob/main/LICENSE.md
@@ -12,49 +11,11 @@ Brief : This file contains the definitions and functionalities for interacting
         with the log service for a given Redfish service
 """
 
-from .collections import get_collection_ids
-from .messages import verify_response
 from enum import Enum
 
-
-class RedfishLogServiceNotFoundError(Exception):
-    """
-    Raised when a matching log service cannot be found
-    """
-
-    pass
-
-
-class RedfishLogEntriesNotFoundError(Exception):
-    """
-    Raised when the log service does not provide entries
-    """
-
-    pass
-
-
-class RedfishClearLogNotFoundError(Exception):
-    """
-    Raised when a log service does not contain the clear log action
-    """
-
-    pass
-
-
-class RedfishCollectDiagnosticDataNotFoundError(Exception):
-    """
-    Raised when a log service does not contain the collect diagnostic data action
-    """
-
-    pass
-
-
-class RedfishDiagnosticDataNotFoundError(Exception):
-    """
-    Raised when the requested diagnostic data cannot be found
-    """
-
-    pass
+from . import exceptions
+from .collections import get_collection_ids, get_collection_member
+from .messages import verify_response
 
 
 class log_container(Enum):
@@ -80,6 +41,9 @@ class diagnostic_data_types(Enum):
     def __str__(self):
         return self.value
 
+_container_collection_uri_pattern = "/redfish/v1/{}"
+_log_service_uri_pattern = "/redfish/v1/{}/{}/LogServices/{}"
+_log_service_collection_uri_pattern = "/redfish/v1/{}/{}/LogServices"
 
 def get_log_service_ids(context, container_type=log_container.MANAGER, container_id=None):
     """
@@ -95,53 +59,15 @@ def get_log_service_ids(context, container_type=log_container.MANAGER, container
         A list of identifiers of the members of the log service collection
     """
 
-    container_collection_uri_pattern = "/redfish/v1/{}"
-    container_uri_pattern = "/redfish/v1/{}/{}"
-    avail_containers = None
-
-    # Get the Service Root to find the resource collection
-    service_root = context.get("/redfish/v1/")
-    if container_type.value not in service_root.dict:
-        # No resource collection
-        raise RedfishLogServiceNotFoundError(
-            "Service does not contain a {} collection".format(container_type.value.lower())
-        )
-
-    # If given an identifier, get the container directly
-    if container_id is not None:
-        container = context.get(container_uri_pattern.format(container_type.value, container_id))
-    # No identifier given; see if there's exactly one member
-    else:
-        avail_containers = get_collection_ids(context, container_collection_uri_pattern.format(container_type.value))
-        if len(avail_containers) == 1:
-            container_id = avail_containers[0]
-            container = context.get(container_uri_pattern.format(container_type.value, avail_containers[0]))
-        else:
-            raise RedfishLogServiceNotFoundError(
-                "Service does not contain exactly one member in the {} collection; a target container needs to be specified: {}".format(
-                    container_type.value.lower(), ", ".join(avail_containers)
-                )
-            )
-
-    # Check the response and return the container if the response is good
-    if container.status == 404:
-        if avail_containers is None:
-            avail_containers = get_collection_ids(
-                context, container_collection_uri_pattern.format(container_type.value)
-            )
-        raise RedfishLogServiceNotFoundError(
-            "Service does not contain a member in the {} collection called '{}'; valid containers: {}".format(
-                container_type.value.lower(), container_id, ", ".join(avail_containers)
-            )
-        )
-    verify_response(container)
+    # Get the container
+    container = get_collection_member(context, _container_collection_uri_pattern.format(container_type.value), container_id)
 
     # Check if the container has log services
-    if "LogServices" not in container.dict:
-        raise RedfishLogServiceNotFoundError("'{}' does not contain a log services collection".format(container_id))
+    if "LogServices" not in container:
+        raise exceptions.RedfishNotImplemented("'{}' does not contain a log service collection".format(container["Id"]))
 
     # Get the log service collection and iterate through its collection
-    return container_id, get_collection_ids(context, container.dict["LogServices"]["@odata.id"])
+    return container["Id"], get_collection_ids(context, container["LogServices"]["@odata.id"])
 
 
 def get_log_service(context, container_type=log_container.MANAGER, container_id=None, log_service_id=None):
@@ -158,38 +84,23 @@ def get_log_service(context, container_type=log_container.MANAGER, container_id=
         The log service resource
     """
 
-    log_service_uri_pattern = "/redfish/v1/{}/{}/LogServices/{}"
-    avail_logs = None
-
     # If given an identifier, get the log service directly
     if container_id is not None and log_service_id is not None:
-        log_service = context.get(log_service_uri_pattern.format(container_type.value, container_id, log_service_id))
+        log_service = context.get(_log_service_uri_pattern.format(container_type.value, container_id, log_service_id))
+        if log_service.status == 404:
+            container_id, avail_logs = get_log_service_ids(context, container_type, container_id)
+            raise exceptions.RedfishNotImplemented(
+                "'{}' does not contain a log service called '{}'; valid log services: {}".format(
+                    container_id, log_service_id, ", ".join(avail_logs)
+                )
+            )
+        verify_response(log_service)
+        log_service = log_service.dict
     # One or both identifiers not given; see if there's exactly one member
     else:
         container_id, avail_logs = get_log_service_ids(context, container_type, container_id)
-        if len(avail_logs) == 1 or log_service_id is not None:
-            if log_service_id is None:
-                log_service_id = avail_logs[0]
-            log_service = context.get(
-                log_service_uri_pattern.format(container_type.value, container_id, log_service_id)
-            )
-        else:
-            raise RedfishLogServiceNotFoundError(
-                "'{}' does not contain exactly one log service; a target log service needs to be specified: {}".format(
-                    container_id, ", ".join(avail_logs)
-                )
-            )
+        log_service = get_collection_member(context, _log_service_collection_uri_pattern.format(container_type.value, container_id), log_service_id)
 
-    # Check the response and return the log service if the response is good
-    if log_service.status == 404:
-        if avail_logs is None:
-            container_id, avail_logs = get_log_service_ids(context, container_type, container_id)
-        raise RedfishLogServiceNotFoundError(
-            "'{}' does not contain a log service called '{}'; valid log services: {}".format(
-                container_id, log_service_id, ", ".join(avail_logs)
-            )
-        )
-    verify_response(log_service)
     return log_service
 
 
@@ -224,8 +135,8 @@ def get_log_entries(
 
     if log_service is None:
         log_service = get_log_service(context, container_type, container_id, log_service_id)
-    if "Entries" not in log_service.dict:
-        raise RedfishLogEntriesNotFoundError("Log service '{}' does not provide entries".format(log_service.dict["Id"]))
+    if "Entries" not in log_service:
+        raise exceptions.RedfishNotImplemented("Log service '{}' does not provide entries".format(log_service["Id"]))
 
     # Read in the log entries
     log_entries = []
@@ -233,14 +144,15 @@ def get_log_entries(
     if first is not None:
         query["$skip"] = str(first)
     if start_time is not None and end_time is not None:
-        query["$filter"] = "Created ge '{}' and Created le '{}'".format(start_time, end_time)
+        query["$filter"] = f"Created ge '{start_time}' and Created le '{end_time}'"
     elif start_time is not None:
-        query["$filter"] = "Created ge '{}'".format(start_time)
+        query["$filter"] = f"Created ge '{start_time}'"
     elif end_time is not None:
-        query["$filter"] = "Created le '{}'".format(end_time)
+        query["$filter"] = f"Created le '{end_time}'"
     if not query:
         query = None
-    log_entry_col = context.get(log_service.dict["Entries"]["@odata.id"], args=query)
+    log_entry_col = context.get(log_service["Entries"]["@odata.id"], args=query)
+    verify_response(log_entry_col)
     log_entries.extend(log_entry_col.dict["Members"])
 
     # If a next link is provided, iterate over it and add to the log entry list
@@ -248,6 +160,7 @@ def get_log_entries(
         if max_entries is not None and len(log_entries) >= max_entries:
             break
         log_entry_col = context.get(log_entry_col.dict["Members@odata.nextLink"])
+        verify_response(log_entry_col)
         log_entries.extend(log_entry_col.dict["Members"])
 
     if max_entries is not None:
@@ -325,15 +238,15 @@ def clear_log_entries(
         log_service = get_log_service(context, container_type, container_id, log_service_id)
 
     # Find the ClearLog action
-    if "Actions" not in log_service.dict:
-        raise RedfishClearLogNotFoundError(
-            "Log service '{}' does not support log clearing".format(log_service.dict["Id"])
+    if "Actions" not in log_service:
+        raise exceptions.RedfishNotImplemented(
+            "Log service '{}' does not support log clearing".format(log_service["Id"])
         )
-    if "#LogService.ClearLog" not in log_service.dict["Actions"]:
-        raise RedfishClearLogNotFoundError(
-            "Log service '{}' does not support log clearing".format(log_service.dict["Id"])
+    if "#LogService.ClearLog" not in log_service["Actions"]:
+        raise exceptions.RedfishNotImplemented(
+            "Log service '{}' does not support log clearing".format(log_service["Id"])
         )
-    clear_uri = log_service.dict["Actions"]["#LogService.ClearLog"]["target"]
+    clear_uri = log_service["Actions"]["#LogService.ClearLog"]["target"]
 
     # Clear the log
     response = context.post(clear_uri, body={})
@@ -370,15 +283,15 @@ def collect_diagnostic_data(
         log_service = get_log_service(context, container_type, container_id, log_service_id)
 
     # Find the ClearLog action
-    if "Actions" not in log_service.dict:
-        raise RedfishCollectDiagnosticDataNotFoundError(
-            "Log service '{}' does not support collecting diagnostic data".format(log_service.dict["Id"])
+    if "Actions" not in log_service:
+        raise exceptions.RedfishNotImplemented(
+            "Log service '{}' does not support collecting diagnostic data".format(log_service["Id"])
         )
-    if "#LogService.CollectDiagnosticData" not in log_service.dict["Actions"]:
-        raise RedfishCollectDiagnosticDataNotFoundError(
-            "Log service '{}' does not support collecting diagnostic data".format(log_service.dict["Id"])
+    if "#LogService.CollectDiagnosticData" not in log_service["Actions"]:
+        raise exceptions.RedfishNotImplemented(
+            "Log service '{}' does not support collecting diagnostic data".format(log_service["Id"])
         )
-    collect_uri = log_service.dict["Actions"]["#LogService.CollectDiagnosticData"]["target"]
+    collect_uri = log_service["Actions"]["#LogService.CollectDiagnosticData"]["target"]
 
     # Collect diagnostic data
     if diagnostic_data_type is None:
@@ -408,20 +321,22 @@ def download_diagnostic_data(context, collect_response):
     # Follow the Location header to the log entry
     entry_uri = collect_response.getheader("Location")
     if entry_uri is None:
-        raise RedfishDiagnosticDataNotFoundError(
+        raise exceptions.RedfishInvalidResponseData(
             "The response to collecting diagnostic data does not contain a location for the data"
         )
 
     # Get the log entry
     response = context.get(entry_uri)
+    verify_response(response)
     if "AdditionalDataURI" not in response.dict:
-        raise RedfishDiagnosticDataNotFoundError(
+        raise exceptions.RedfishNotImplemented(
             "The log entry for the collected data does not contain an additional data link"
         )
 
     # Download the file
     filename = response.dict["AdditionalDataURI"].split("/")[-1]
     response = context.get(response.dict["AdditionalDataURI"])
+    verify_response(response)
     return (
         filename,
         response._http_response.content,

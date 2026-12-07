@@ -1,4 +1,3 @@
-#! /usr/bin/python
 # Copyright Notice:
 # Copyright 2019-2026 DMTF. All rights reserved.
 # License: BSD 3-Clause License. For full text see link: https://github.com/DMTF/Redfish-Tacklebox/blob/main/LICENSE.md
@@ -14,41 +13,15 @@ Brief : This file contains the definitions and functionalities for managing
 
 import base64
 import os
-from .collections import get_collection_ids
+
+from . import exceptions
+from .collections import (
+    get_collection_member,
+    get_collection_members,
+)
 from .messages import verify_response
 
-
-class RedfishLicenseServiceNotFoundError(Exception):
-    """
-    Raised when the license service cannot be found
-    """
-
-    pass
-
-
-class RedfishLicenseCollectionNotFoundError(Exception):
-    """
-    Raised when the license collection cannot be found
-    """
-
-    pass
-
-
-class RedfishLicenseNotFoundError(Exception):
-    """
-    Raised when a specific license cannot be found
-    """
-
-    pass
-
-
-class RedfishInstallLicenseNotFoundError(Exception):
-    """
-    Raised when the license service does not contain the Install action
-    """
-
-    pass
-
+_licenses_uri_collection = "/redfish/v1/LicenseService/Licenses"
 
 def get_licenses(context):
     """
@@ -61,19 +34,7 @@ def get_licenses(context):
         A list containing all licenses
     """
 
-    license_list = []
-    license_collection = get_license_collection(context)
-
-    # Get the identifiers of the collection
-    license_col = get_collection_ids(context, license_collection)
-
-    # Get each member and add it to the response list
-    for license_id in license_col:
-        license = context.get(license_collection + "/" + license_id)
-        verify_response(license)
-        license_list.append(license.dict)
-
-    return license_list
+    return get_collection_members(context, _licenses_uri_collection)
 
 
 def print_licenses(license_list, details=False):
@@ -84,6 +45,11 @@ def print_licenses(license_list, details=False):
         license_list: The license list to print
         details: True to print all the detailed info
     """
+
+    if len(license_list) == 0:
+        print("  No licenses found")
+        print()
+        return
 
     license_format = "  {:30s} | {}"
     license_format_detail = "  {:30s} | {}: {}"
@@ -106,7 +72,6 @@ def print_licenses(license_list, details=False):
         "RemainingUseCount",
     ]
 
-    print("")
     print(license_format.format("License", "Details"))
 
     # Go through each license
@@ -131,7 +96,7 @@ def print_licenses(license_list, details=False):
                 if detail in license:
                     print(license_format_detail.format("", detail, license[detail]))
 
-    print("")
+    print()
 
 
 def install_license(context, license_path):
@@ -147,13 +112,13 @@ def install_license(context, license_path):
     """
 
     # Get the license service
-    license_service = get_license_service(context)
+    license_service = _get_license_service(context)
 
     # Determine which installation method to use based on the provided license path
     if os.path.isfile(license_path):
         # Local file; perform via a POST to the license collection
         if "Licenses" not in license_service:
-            raise RedfishLicenseCollectionNotFoundError("The license service does not contain a license collection")
+            raise exceptions.RedfishNotImplemented("The license service does not contain a license collection")
         install_uri = license_service["Licenses"]["@odata.id"]
 
         # Read in the file and convert it to a Base64-encoded string
@@ -163,9 +128,9 @@ def install_license(context, license_path):
     else:
         # Remote file; perform via a POST to the Install action
         if "Actions" not in license_service:
-            raise RedfishInstallLicenseNotFoundError("The license service does not contain actions")
+            raise exceptions.RedfishNotImplemented("The license service does not contain actions")
         if "#LicenseService.Install" not in license_service["Actions"]:
-            raise RedfishInstallLicenseNotFoundError("The license service does not contain the Install action")
+            raise exceptions.RedfishNotImplemented("The license service does not contain the Install action")
         install_uri = license_service["Actions"]["#LicenseService.Install"]["target"]
 
         payload = {"LicenseFileURI": license_path}
@@ -188,23 +153,13 @@ def delete_license(context, license_id):
         The response of the operation
     """
 
-    # Get the identifiers of the collection
-    license_collection = get_license_collection(context)
-    avail_licenses = get_collection_ids(context, license_collection)
-    if license_id not in avail_licenses:
-        raise RedfishLicenseNotFoundError(
-            "License service does not contain the license '{}'; available licenses: {}".format(
-                license_id, ", ".join(avail_licenses)
-            )
-        )
-
-    # Delete the requested license
-    response = context.delete(license_collection + "/" + license_id)
+    license_instance = get_collection_member(context, _licenses_uri_collection, license_id)
+    response = context.delete(license_instance["@odata.id"])
     verify_response(response)
     return response
 
 
-def get_license_service(context):
+def _get_license_service(context):
     """
     Collects the license service information from a Redfish service
 
@@ -216,32 +171,11 @@ def get_license_service(context):
     """
 
     # Get the service root to find the license service
-    service_root = context.get("/redfish/v1/")
-    if "LicenseService" not in service_root.dict:
+    if "LicenseService" not in context.root_resp.dict:
         # No event service
-        raise RedfishLicenseServiceNotFoundError("Service does not contain a license service")
+        raise exceptions.RedfishNotImplemented("Service does not contain a license service")
 
     # Get the license service
-    license_service = context.get(service_root.dict["LicenseService"]["@odata.id"])
+    license_service = context.get(context.root_resp.dict["LicenseService"]["@odata.id"])
     verify_response(license_service)
     return license_service.dict
-
-
-def get_license_collection(context):
-    """
-    Finds the license collection for the Redfish service
-
-    Args:
-        context: The Redfish client object with an open session
-
-    Returns:
-        The URI for the license collection
-    """
-
-    # Get the license service to find the license collection
-    license_service = get_license_service(context)
-    if "Licenses" not in license_service:
-        # No license collection
-        raise RedfishLicenseCollectionNotFoundError("Service does not contain a license collection")
-
-    return license_service["Licenses"]["@odata.id"]

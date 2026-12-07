@@ -1,4 +1,3 @@
-#! /usr/bin/python
 # Copyright Notice:
 # Copyright 2019-2026 DMTF. All rights reserved.
 # License: BSD 3-Clause License. For full text see link: https://github.com/DMTF/Redfish-Tacklebox/blob/main/LICENSE.md
@@ -14,11 +13,13 @@ Brief : This script uses the redfish_utilities module to perform a reset of the 
 import argparse
 import datetime
 import logging
-import redfish
-import redfish_utilities
-import traceback
 import sys
+import traceback
+
+import redfish
 from redfish.messages import RedfishPasswordChangeRequiredError
+
+import redfish_utilities
 
 # Get the input arguments
 argget = argparse.ArgumentParser(description="A tool to perform a power/reset operation of a system")
@@ -66,8 +67,8 @@ try:
                 printed_reset_types = True
         if not printed_reset_types:
             print("No reset information found")
-        if "PowerState" in system_info.dict:
-            print("Current power state: {}".format(system_info.dict["PowerState"]))
+        if "PowerState" in system_info:
+            print("Current power state: {}".format(system_info["PowerState"]))
         else:
             print("No power state information found")
     else:
@@ -75,9 +76,9 @@ try:
         response = redfish_utilities.system_reset(redfish_obj, args.system, args.type)
         response = redfish_utilities.poll_task_monitor(redfish_obj, response)
         redfish_utilities.verify_response(response)
-except Exception as e:
+except Exception as e:  # noqa: BLE001
     if args.debug:
-        logger.error("Caught exception:\n\n{}\n".format(traceback.format_exc()))
+        logger.error(f"Caught exception:\n\n{traceback.format_exc()}\n")
     exit_code = 1
     print(e)
 finally:

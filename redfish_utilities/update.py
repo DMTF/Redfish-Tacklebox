@@ -1,4 +1,3 @@
-#! /usr/bin/python
 # Copyright Notice:
 # Copyright 2019-2026 DMTF. All rights reserved.
 # License: BSD 3-Clause License. For full text see link: https://github.com/DMTF/Redfish-Tacklebox/blob/main/LICENSE.md
@@ -12,28 +11,14 @@ Brief : This file contains the definitions and functionalities for interacting
         with the UpdateService for a given Redfish service
 """
 
+import errno
 import json
 import os
-import errno
-from .collections import get_collection_members
-from .messages import verify_response
 from enum import Enum
 
-
-class RedfishUpdateServiceNotFoundError(Exception):
-    """
-    Raised when the update service or an update action cannot be found
-    """
-
-    pass
-
-
-class RedfishFirmwareInventoryNotFoundError(Exception):
-    """
-    Raised when the update service does not contain firmware inventory
-    """
-
-    pass
+from . import exceptions
+from .collections import get_collection_members
+from .messages import verify_response
 
 
 class operation_apply_times(Enum):
@@ -67,13 +52,13 @@ def get_simple_update_info(context):
     update_service = get_update_service(context)
 
     # Check that there is a SimpleUpdate action
-    if "Actions" not in update_service.dict:
-        raise RedfishUpdateServiceNotFoundError("Service does not support SimpleUpdate")
-    if "#UpdateService.SimpleUpdate" not in update_service.dict["Actions"]:
-        raise RedfishUpdateServiceNotFoundError("Service does not support SimpleUpdate")
+    if "Actions" not in update_service:
+        raise exceptions.RedfishNotImplemented("Service does not support SimpleUpdate")
+    if "#UpdateService.SimpleUpdate" not in update_service["Actions"]:
+        raise exceptions.RedfishNotImplemented("Service does not support SimpleUpdate")
 
     # Extract the info about the SimpleUpdate action
-    simple_update_action = update_service.dict["Actions"]["#UpdateService.SimpleUpdate"]
+    simple_update_action = update_service["Actions"]["#UpdateService.SimpleUpdate"]
     simple_update_uri = simple_update_action["target"]
 
     if "@Redfish.ActionInfo" not in simple_update_action:
@@ -100,7 +85,7 @@ def get_simple_update_info(context):
     else:
         # Get the action info and its parameter listing
         action_info = context.get(simple_update_action["@Redfish.ActionInfo"])
-        simple_update_parameters = action_info.dict["Parameters"]
+        simple_update_parameters = action_info["Parameters"]
 
     return simple_update_uri, simple_update_parameters
 
@@ -123,7 +108,7 @@ def simple_update(context, image_uri, protocol=None, targets=None, username=None
     """
 
     # Get the SimpleUpdate info
-    uri, params = get_simple_update_info(context)
+    uri, _ = get_simple_update_info(context)
 
     # Build the request body
     body = {"ImageURI": image_uri}
@@ -143,7 +128,7 @@ def simple_update(context, image_uri, protocol=None, targets=None, username=None
     return response
 
 
-def get_size(file_path, unit="bytes"):
+def _get_size(file_path, unit="bytes"):
     """
     Determines the size of a local file
 
@@ -188,20 +173,20 @@ def multipart_push_update(context, image_path, targets=None, timeout=None, apply
         """TODO: See what a 'reasonable' timeout is when accounting for slow networks
         for now, keeping the timeout conservative (2 seconds per MB)
         timeout = 5
-        file_size = get_size( image_path, "mb" )
+        file_size = _get_size( image_path, "mb" )
 
         if file_size >= 16:
             timeout = math.ceil( ( 5 / 16 ) * file_size )
         """
         timeout = 120
-        file_size = get_size(image_path, "mb")
+        file_size = _get_size(image_path, "mb")
         if file_size >= 60:
             timeout = 2 * file_size
 
     # Get the update service
     update_service = get_update_service(context)
-    if "MultipartHttpPushUri" not in update_service.dict:
-        raise RedfishUpdateServiceNotFoundError("Service does not support MultipartHttpPushUri")
+    if "MultipartHttpPushUri" not in update_service:
+        raise exceptions.RedfishNotImplemented("Service does not support MultipartHttpPushUri")
 
     # Build the request body
     update_parameters = {}
@@ -209,20 +194,23 @@ def multipart_push_update(context, image_path, targets=None, timeout=None, apply
         update_parameters["Targets"] = targets
     if apply_time is not None:
         update_parameters["@Redfish.OperationApplyTime"] = apply_time.value
-    body = {
-        "UpdateParameters": (None, json.dumps(update_parameters), "application/json"),
-        "UpdateFile": (image_path.split(os.path.sep)[-1], open(image_path, "rb"), "application/octet-stream"),
-    }
+    with open(image_path, "rb") as image_file:
+        body = {
+            "UpdateParameters": (None, json.dumps(update_parameters), "application/json"),
+            "UpdateFile": (image_path.split(os.path.sep)[-1], image_file, "application/octet-stream"),
+        }
 
-    response = context.post(
-        update_service.dict["MultipartHttpPushUri"],
-        body=body,
-        headers={"Content-Type": "multipart/form-data"},
-        timeout=timeout,
-        max_retry=3,
-    )
-    verify_response(response)
-    return response
+        response = context.post(
+            update_service["MultipartHttpPushUri"],
+            body=body,
+            headers={"Content-Type": "multipart/form-data"},
+            timeout=timeout,
+            max_retry=3,
+        )
+        verify_response(response)
+        return response
+    # Should not happen; an exception would occur if the "open" fails
+    return None
 
 
 def get_firmware_inventory(context):
@@ -240,10 +228,10 @@ def get_firmware_inventory(context):
     update_service = get_update_service(context)
 
     # Check that there is a firmware inventory collection
-    if "FirmwareInventory" not in update_service.dict:
-        raise RedfishFirmwareInventoryNotFoundError("Service does not have a firmware inventory")
+    if "FirmwareInventory" not in update_service:
+        raise exceptions.RedfishNotImplemented("Service does not contain a firmware inventory")
 
-    return get_collection_members(context, update_service.dict["FirmwareInventory"]["@odata.id"])
+    return get_collection_members(context, update_service["FirmwareInventory"]["@odata.id"])
 
 
 def print_software_inventory(software_list, details=False, use_id=False):
@@ -274,24 +262,25 @@ def print_software_inventory(software_list, details=False, use_id=False):
                     print(software_details_line_format.format("", detail, software[detail]))
         else:
             print(software_line_format.format(name, version))
-    print("")
+    print()
 
 
 def get_update_service(context):
     """
-    Locates and gets the UpdateService resource
+    Collects the update service information from a Redfish service
 
     Args:
         context: The Redfish client object with an open session
 
     Returns:
-        The UpdateService resource
+        An object containing information about the update service
     """
 
-    # Get the Service Root to find the Update Service
-    service_root = context.get("/redfish/v1/")
-    if "UpdateService" not in service_root.dict:
-        # No Update Service
-        raise RedfishUpdateServiceNotFoundError("Service does not have an UpdateService")
+    # Get the service root to find the update service
+    if "UpdateService" not in context.root_resp.dict:
+        # No update service
+        raise exceptions.RedfishNotImplemented("Service does not contain an update service")
 
-    return context.get(service_root.dict["UpdateService"]["@odata.id"])
+    update_service = context.get(context.root_resp.dict["UpdateService"]["@odata.id"])
+    verify_response(update_service)
+    return update_service.dict

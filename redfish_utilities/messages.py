@@ -1,4 +1,3 @@
-#! /usr/bin/python
 # Copyright Notice:
 # Copyright 2019-2026 DMTF. All rights reserved.
 # License: BSD 3-Clause License. For full text see link: https://github.com/DMTF/Redfish-Tacklebox/blob/main/LICENSE.md
@@ -13,11 +12,11 @@ Brief : This file contains the definitions and functionalities for interacting
 """
 
 from redfish.messages import (
-    get_messages_detail,
-    get_error_messages,
-    search_message,
-    RedfishPasswordChangeRequiredError,
     RedfishOperationFailedError,
+    RedfishPasswordChangeRequiredError,
+    get_error_messages,
+    get_messages_detail,
+    search_message,
 )
 
 
@@ -35,13 +34,12 @@ def verify_response(response):
         message_item = search_message(messages_detail, "Base", "PasswordChangeRequired")
         if message_item is not None:
             raise RedfishPasswordChangeRequiredError(
-                "Operation failed: HTTP {}\n{}".format(response.status, exception_string),
+                f"Operation failed: HTTP {response.status}\n{exception_string}",
                 message_item["MessageArgs"][0],
             )
         else:
-            raise RedfishOperationFailedError("Operation failed: HTTP {}\n{}".format(response.status, exception_string))
+            raise RedfishOperationFailedError(f"Operation failed: HTTP {response.status}\n{exception_string}")
 
-    return
 
 
 def print_error_payload(response):

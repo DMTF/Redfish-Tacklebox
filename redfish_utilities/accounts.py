@@ -1,4 +1,3 @@
-#! /usr/bin/python
 # Copyright Notice:
 # Copyright 2019-2026 DMTF. All rights reserved.
 # License: BSD 3-Clause License. For full text see link: https://github.com/DMTF/Redfish-Tacklebox/blob/main/LICENSE.md
@@ -12,34 +11,12 @@ Brief : This file contains the definitions and functionalities for managing
         accounts on a Redfish service
 """
 
+from . import config, exceptions
+from .collections import get_collection_members
 from .messages import verify_response
 from .tasks import poll_task_monitor
-from . import config
 
-
-class RedfishAccountCollectionNotFoundError(Exception):
-    """
-    Raised when the account service or account collection cannot be found
-    """
-
-    pass
-
-
-class RedfishAccountNotFoundError(Exception):
-    """
-    Raised when the account service or account collection cannot be found
-    """
-
-    pass
-
-
-class RedfishAccountNotAddedError(Exception):
-    """
-    Raised when the requested account was not added
-    """
-
-    pass
-
+_accounts_uri_collection = "/redfish/v1/AccountService/Accounts"
 
 def get_users(context):
     """
@@ -55,15 +32,14 @@ def get_users(context):
     user_list = []
 
     # Go through each account in the account collection
-    account_col = context.get(get_account_collection(context), None)
-    for account_member in account_col.dict["Members"]:
-        account = context.get(account_member["@odata.id"], None)
+    account_col = get_collection_members(context, _accounts_uri_collection)
+    for account in account_col:
         account_info = {
-            "UserName": account.dict["UserName"],
-            "RoleId": account.dict["RoleId"],
-            "Locked": account.dict.get("Locked", False),
-            "Enabled": account.dict.get("Enabled", True),
-            "PasswordChangeRequired": account.dict.get("PasswordChangeRequired", False),
+            "UserName": account["UserName"],
+            "RoleId": account["RoleId"],
+            "Locked": account.get("Locked", False),
+            "Enabled": account.get("Enabled", True),
+            "PasswordChangeRequired": account.get("PasswordChangeRequired", False),
         }
 
         # Some implementations always expose "slots" for users; ignore empty slots
@@ -83,12 +59,16 @@ def print_users(user_list):
         user_list: The user list to print
     """
 
+    if len(user_list) == 0:
+        print("  No users found")
+        print()
+        return
+
     user_line_format = "  {:20s} | {:20s} | {:10s} | {:10s}"
-    print("")
     print(user_line_format.format("Name", "Role", "Locked", "Enabled"))
     for user in user_list:
         print(user_line_format.format(user["UserName"], user["RoleId"], str(user["Locked"]), str(user["Enabled"])))
-    print("")
+    print()
 
 
 def add_user(context, user_name, password, role):
@@ -107,30 +87,20 @@ def add_user(context, user_name, password, role):
 
     # Create the new user
     payload = {"UserName": user_name, "Password": password, "RoleId": role}
-    account_col_uri = get_account_collection(context)
-    response = context.post(account_col_uri, body=payload)
+    response = context.post(_accounts_uri_collection, body=payload)
     if response.status == 405:
         # Some implementations allocate slots for users and don't allow adding in the proper sense
         # Find an empty slot to use
-        account_added = False
-        account_col = context.get(account_col_uri)
-        for account_member in account_col.dict["Members"]:
-            account = context.get(account_member["@odata.id"])
-            if account.dict["UserName"] == "" and not account.dict.get("Enabled", True):
+        account_col = get_collection_members(context, _accounts_uri_collection)
+        for account in account_col:
+            if account["UserName"] == "" and not account.get("Enabled", True):
                 # Empty slot found; PATCH it
                 response = context.patch(
-                    account_member["@odata.id"], body=payload, headers={"If-Match": account.getheader("ETag")}
+                    account["@odata.id"], body=payload, headers={"If-Match": account.get("@odata.etag")} if "@odata.etag" in account else None
                 )
                 if response.status < 400:
                     # These implementations also might restrict which slots to modify...
-                    account_added = True
                     break
-        if not account_added:
-            raise RedfishAccountNotAddedError(
-                "Failed to add user '{}'; user may already exist or there is not enough space for the new user".format(
-                    user_name
-                )
-            )
     if config.__auto_task_handling__:
         response = poll_task_monitor(context, response, silent=True)
     verify_response(response)
@@ -150,7 +120,7 @@ def delete_user(context, user_name):
     """
 
     # Find the user to delete
-    user_uri, user_info = get_user(context, user_name)
+    user_uri, _ = _get_user(context, user_name)
 
     # Delete the user
     response = context.delete(user_uri)
@@ -195,7 +165,7 @@ def modify_user(
     """
 
     # Get the current user info
-    user_uri, user_info = get_user(context, user_name, user_uri=user_uri)
+    user_uri, user_info = _get_user(context, user_name, user_uri=user_uri)
 
     # Build the payload for the new user
     new_info = {}
@@ -213,40 +183,14 @@ def modify_user(
         new_info["PasswordChangeRequired"] = new_pass_chng_req
 
     # Update the user
-    response = context.patch(user_uri, body=new_info, headers={"If-Match": user_info.getheader("ETag")})
+    response = context.patch(user_uri, body=new_info, headers={"If-Match": user_info.get("@odata.etag")} if "@odata.etag" in user_info else None)
     if config.__auto_task_handling__:
         response = poll_task_monitor(context, response, silent=True)
     verify_response(response)
     return response
 
 
-def get_account_collection(context):
-    """
-    Finds the account collection for the Redfish service
-
-    Args:
-        context: The Redfish client object with an open session
-
-    Returns:
-        The URI for the account collection
-    """
-
-    # Get the service root to find the account service
-    service_root = context.get("/redfish/v1")
-    if "AccountService" not in service_root.dict:
-        # No account service
-        raise RedfishAccountCollectionNotFoundError("Service does not contain an account service")
-
-    # Get the account service to find the account collection
-    account_service = context.get(service_root.dict["AccountService"]["@odata.id"])
-    if "Accounts" not in account_service.dict:
-        # No Account Collection
-        raise RedfishAccountCollectionNotFoundError("Service does not contain an account collection")
-
-    return account_service.dict["Accounts"]["@odata.id"]
-
-
-def get_user(context, user_name, user_uri=None):
+def _get_user(context, user_name, user_uri=None):
     """
     Finds a user within the Redfish service
 
@@ -264,25 +208,23 @@ def get_user(context, user_name, user_uri=None):
 
     if user_uri is not None:
         account = context.get(user_uri)
-        if account.dict["UserName"] == user_name:
+        verify_response(account)
+        if account["UserName"] == user_name:
             return user_uri, account
 
-    account_col = context.get(get_account_collection(context))
-
-    for account_member in account_col.dict["Members"]:
-        account = context.get(account_member["@odata.id"])
-
+    account_col = get_collection_members(context, _accounts_uri_collection)
+    for account in account_col:
         # Some implementations always expose "slots" for users; ignore empty slots
-        if account.dict["UserName"] == "" and not account.dict.get("Enabled", True):
+        if account["UserName"] == "" and not account.get("Enabled", True):
             continue
 
-        avail_users.append(account.dict["UserName"])
+        avail_users.append(account["UserName"])
 
         # Check if the name matches
-        if account.dict["UserName"] == user_name:
-            return account_member["@odata.id"], account
+        if account["UserName"] == user_name:
+            return account["@odata.id"], account
 
     # No matches found
-    raise RedfishAccountCollectionNotFoundError(
+    raise exceptions.RedfishCollectionMemberNotFoundError(
         "User '{}' is not found; valid users: {}".format(user_name, ", ".join(avail_users))
     )

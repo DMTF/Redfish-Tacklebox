@@ -1,4 +1,3 @@
-#! /usr/bin/python
 # Copyright Notice:
 # Copyright 2019-2026 DMTF. All rights reserved.
 # License: BSD 3-Clause License. For full text see link: https://github.com/DMTF/Redfish-Tacklebox/blob/main/LICENSE.md
@@ -20,3 +19,6 @@ __workarounds__ = False
 # Automate task handling for POST/PATCH/PUT/DELETE operations that should
 # always be "fast"
 __auto_task_handling__ = False
+
+# Always access collection members regardless of expand support
+__skip_expand__ = False

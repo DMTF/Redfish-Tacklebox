@@ -1,4 +1,3 @@
-#! /usr/bin/python
 # Copyright Notice:
 # Copyright 2019-2026 DMTF. All rights reserved.
 # License: BSD 3-Clause License. For full text see link: https://github.com/DMTF/Redfish-Tacklebox/blob/main/LICENSE.md
@@ -15,11 +14,13 @@ import argparse
 import datetime
 import logging
 import os
-import redfish
-import redfish_utilities
-import traceback
 import sys
+import traceback
+
+import redfish
 from redfish.messages import RedfishPasswordChangeRequiredError
+
+import redfish_utilities
 
 # Get the input arguments
 argget = argparse.ArgumentParser(
@@ -115,14 +116,14 @@ try:
     while os.path.isfile(path):
         # If the file already exists, build a new file name with a counter
         file_check = file_check + 1
-        filename = "{}({}).{}".format(name_parts[0], file_check, name_parts[1])
+        filename = f"{name_parts[0]}({file_check}).{name_parts[1]}"
         path = os.path.join(args.directory, filename)
     with open(path, "wb") as file:
         file.write(data)
-    print("Saved diagnostic data to '{}'".format(path))
-except Exception as e:
+    print(f"Saved diagnostic data to '{path}'")
+except Exception as e:  # noqa: BLE001
     if args.debug:
-        logger.error("Caught exception:\n\n{}\n".format(traceback.format_exc()))
+        logger.error(f"Caught exception:\n\n{traceback.format_exc()}\n")
     exit_code = 1
     print(e)
 finally:
