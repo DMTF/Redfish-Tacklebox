@@ -14,23 +14,8 @@ Brief : This file contains the definitions and functionalities for interacting
 
 from .collections import get_collection_ids
 from .messages import verify_response
+from . import exceptions
 from enum import Enum
-
-
-class RedfishThermalEquipmentNotFoundError(Exception):
-    """
-    Raised when the requested thermal equipment is not represented in the service
-    """
-
-    pass
-
-
-class RedfishThermalEquipmentComponentNotFoundError(Exception):
-    """
-    Raised when the requested thermal equipment does not contain the desired component
-    """
-
-    pass
 
 
 class thermal_equipment_types(Enum):
@@ -89,13 +74,12 @@ def get_thermal_equipment_ids(context):
     """
 
     # Get the service root to find the power equipment
-    service_root = context.get("/redfish/v1/")
-    if "ThermalEquipment" not in service_root.dict:
+    if "ThermalEquipment" not in context.root_resp.dict:
         # No thermal equipment
-        raise RedfishThermalEquipmentNotFoundError("The service does not contain any thermal equipment")
+        raise exceptions.RedfishNotImplemented("The service does not contain any thermal equipment")
 
     # Get the thermal equipment sets
-    thermal_equipment = context.get(service_root.dict["ThermalEquipment"]["@odata.id"])
+    thermal_equipment = context.get(context.root_resp.dict["ThermalEquipment"]["@odata.id"])
     verify_response(thermal_equipment)
 
     # Build up the lists of identifiers from the thermal equipment
@@ -219,14 +203,14 @@ def get_thermal_equipment(
     else:
         all_thermal_equipment = get_thermal_equipment_ids(context)
         if thermal_equipment_type.plural not in all_thermal_equipment:
-            raise RedfishThermalEquipmentNotFoundError(
+            raise exceptions.RedfishNotImplemented(
                 "The service does not contain any {}".format(thermal_equipment_type.plural)
             )
         avail_thermal_equipment = all_thermal_equipment[thermal_equipment_type.plural]
         if len(avail_thermal_equipment) == 1:
             thermal_equipment["Info"] = context.get(thermal_equipment_uri_pattern.format(avail_thermal_equipment[0]))
         else:
-            raise RedfishThermalEquipmentNotFoundError(
+            raise exceptions.RedfishNotImplemented(
                 "The service contains multiple {}; a target thermal equipment needs to be specified: {}".format(
                     thermal_equipment_type.plural, ", ".join(avail_thermal_equipment)
                 )
@@ -237,11 +221,11 @@ def get_thermal_equipment(
         if avail_thermal_equipment is None:
             all_equipment = get_thermal_equipment_ids(context)
             if thermal_equipment_type.plural not in all_equipment:
-                raise RedfishThermalEquipmentNotFoundError(
+                raise exceptions.RedfishNotImplemented(
                     "The service does not contain any {}".format(thermal_equipment_type.plural)
                 )
             avail_equipment = all_equipment[thermal_equipment_type.plural]
-        raise RedfishThermalEquipmentNotFoundError(
+        raise exceptions.RedfishNotImplemented(
             "The service does not contain any {} called {}; valid {}: {}".format(
                 thermal_equipment_type.plural,
                 thermal_equipment_id,
@@ -394,7 +378,7 @@ def get_thermal_equipment_component(
 
     # Check that the thermal equipment has the desired component type
     if thermal_equipment_component_type.plural not in thermal_equipment["Info"].dict:
-        raise RedfishThermalEquipmentComponentNotFoundError(
+        raise exceptions.RedfishNotImplemented(
             "{} {} does not contain any {}".format(
                 thermal_equipment_type.plural,
                 thermal_equipment["Info"].dict["Id"],
@@ -418,7 +402,7 @@ def get_thermal_equipment_component(
         if len(avail_component) == 1:
             component = context.get(thermal_equipment_component_uri_pattern.format(avail_component[0]))
         else:
-            raise RedfishThermalEquipmentComponentNotFoundError(
+            raise exceptions.RedfishNotImplemented(
                 "{} {} contains multiple {}; a target component needs to be specified: {}".format(
                     thermal_equipment_type.plural,
                     thermal_equipment["Info"].dict["Id"],
@@ -433,7 +417,7 @@ def get_thermal_equipment_component(
             avail_component = get_collection_ids(
                 context, thermal_equipment["Info"].dict[thermal_equipment_component_type.plural]["@odata.id"]
             )
-        raise RedfishThermalEquipmentNotFoundError(
+        raise exceptions.RedfishNotImplemented(
             "{} {} does not contain any {} called {}; valid {}: {}".format(
                 thermal_equipment_type.plural,
                 thermal_equipment["Info"].dict["Id"],
@@ -567,6 +551,7 @@ def print_thermal_equipment_component_summary(thermal_equipment, component_type,
                     component_type.plural,
                 )
             )
+            print("")
         return
 
     if print_heading:

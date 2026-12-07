@@ -13,22 +13,7 @@ Brief : This file contains the definitions and functionalities for managing
 """
 
 from .messages import verify_response
-
-
-class RedfishAssemblyNotFoundError(Exception):
-    """
-    Raised when an assembly index cannot be found
-    """
-
-    pass
-
-
-class RedfishAssemblyNoBinaryDataError(Exception):
-    """
-    Raised when an assembly index does not contain binary data
-    """
-
-    pass
+from . import exceptions
 
 
 def get_assembly(context, uri):
@@ -76,7 +61,7 @@ def print_assembly(assemblies, index=None):
     # If an index is specified, isolate to the one index
     if index is not None:
         if index < 0 or index >= len(assemblies):
-            raise RedfishAssemblyNotFoundError(
+            raise IndexError(
                 "Assembly contains {} entries; index {} is not valid".format(len(assemblies), index)
             )
         assemblies = [assemblies[index]]
@@ -100,6 +85,7 @@ def print_assembly(assemblies, index=None):
         for property in assembly_properties:
             if property in assembly:
                 print(assembly_format.format("", property, assembly[property]))
+    print("")
 
 
 def download_assembly(context, assemblies, filepath, index=None):
@@ -114,7 +100,7 @@ def download_assembly(context, assemblies, filepath, index=None):
     """
 
     # Get the binary data URI
-    binary_data_uri = get_assembly_binary_data_uri(assemblies, index)
+    binary_data_uri = _get_assembly_binary_data_uri(assemblies, index)
 
     # Download the data and save it
     response = context.get(binary_data_uri)
@@ -135,7 +121,7 @@ def upload_assembly(context, assemblies, filepath, index=None):
     """
 
     # Get the binary data URI
-    binary_data_uri = get_assembly_binary_data_uri(assemblies, index)
+    binary_data_uri = _get_assembly_binary_data_uri(assemblies, index)
 
     # Upload the binary data
     with open(filepath, "rb") as binary_file:
@@ -144,7 +130,7 @@ def upload_assembly(context, assemblies, filepath, index=None):
     verify_response(response)
 
 
-def get_assembly_binary_data_uri(assemblies, index=None):
+def _get_assembly_binary_data_uri(assemblies, index=None):
     """
     Locates the binary data URI for a target assembly
 
@@ -160,12 +146,12 @@ def get_assembly_binary_data_uri(assemblies, index=None):
     if index is None:
         index = 0
         if len(assemblies) != 1:
-            raise RedfishAssemblyNotFoundError(
+            raise IndexError(
                 "Assembly contains {} entries; an index needs to be specified".format(len(assemblies))
             )
     else:
         if index < 0 or index >= len(assemblies):
-            raise RedfishAssemblyNotFoundError(
+            raise IndexError(
                 "Assembly contains {} entries; index {} is not valid".format(len(assemblies), index)
             )
 
@@ -173,5 +159,5 @@ def get_assembly_binary_data_uri(assemblies, index=None):
     binary_data_uri = assemblies[index].get("BinaryDataURI")
     if binary_data_uri is None:
         # No binary data
-        raise RedfishAssemblyNoBinaryDataError("Assembly index {} does not contain binary data".format(index))
+        raise exceptions.RedfishNotImplemented("Assembly index {} does not contain binary data".format(index))
     return binary_data_uri

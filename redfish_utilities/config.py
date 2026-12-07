@@ -20,3 +20,6 @@ __workarounds__ = False
 # Automate task handling for POST/PATCH/PUT/DELETE operations that should
 # always be "fast"
 __auto_task_handling__ = False
+
+# Always access collection members regardless of expand support
+__skip_expand__ = False

@@ -117,7 +117,7 @@ try:
     update_service = redfish_utilities.get_update_service(redfish_obj)
     if os.path.isfile(args.image):
         # Local image; see if we can push the image directly
-        if "MultipartHttpPushUri" in update_service.dict:
+        if "MultipartHttpPushUri" in update_service:
             # Perform a multipart push update
             print(
                 "Pushing the image to the service directly; depending on the size of the image, this can take a few minutes..."

@@ -133,7 +133,6 @@ try:
     else:
         event_service = redfish_utilities.get_event_service(redfish_obj)
         redfish_utilities.print_event_service(event_service)
-        print("")
         event_subscriptions = redfish_utilities.get_event_subscriptions(redfish_obj)
         redfish_utilities.print_event_subscriptions(event_subscriptions)
 except Exception as e:

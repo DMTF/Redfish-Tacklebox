@@ -32,6 +32,7 @@ from .event_service import get_event_subscriptions
 from .event_service import print_event_subscriptions
 from .event_service import create_event_subscription
 from .event_service import delete_event_subscription
+from .inventory import get_chassis_ids
 from .inventory import get_system_inventory
 from .inventory import print_system_inventory
 from .inventory import write_system_inventory
@@ -116,6 +117,7 @@ from .update import print_software_inventory
 from .misc import logout, print_password_change_required_and_logout
 
 from . import config
+from . import exceptions
 
 __all__ = [
     "get_users",
@@ -147,6 +149,7 @@ __all__ = [
     "print_event_subscriptions",
     "create_event_subscription",
     "delete_event_subscription",
+    "get_chassis_ids",
     "get_system_inventory",
     "print_system_inventory",
     "write_system_inventory",
@@ -231,4 +234,5 @@ __all__ = [
     "logout",
     "print_password_change_required_and_logout",
     "config",
+    "exceptions",
 ]

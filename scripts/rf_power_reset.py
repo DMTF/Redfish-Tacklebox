@@ -66,8 +66,8 @@ try:
                 printed_reset_types = True
         if not printed_reset_types:
             print("No reset information found")
-        if "PowerState" in system_info.dict:
-            print("Current power state: {}".format(system_info.dict["PowerState"]))
+        if "PowerState" in system_info:
+            print("Current power state: {}".format(system_info["PowerState"]))
         else:
             print("No power state information found")
     else:

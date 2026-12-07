@@ -14,23 +14,8 @@ Brief : This file contains the definitions and functionalities for interacting
 
 from .collections import get_collection_ids
 from .messages import verify_response
+from . import exceptions
 from enum import Enum
-
-
-class RedfishPowerEquipmentNotFoundError(Exception):
-    """
-    Raised when the requested power equipment is not represented in the service
-    """
-
-    pass
-
-
-class RedfishPowerEquipmentElectricalNotFoundError(Exception):
-    """
-    Raised when the requested power equipment does not contain the desired electrical component
-    """
-
-    pass
 
 
 class power_equipment_types(Enum):
@@ -190,13 +175,12 @@ def get_power_equipment_ids(context):
     """
 
     # Get the service root to find the power equipment
-    service_root = context.get("/redfish/v1/")
-    if "PowerEquipment" not in service_root.dict:
+    if "PowerEquipment" not in context.root_resp.dict:
         # No power equipment
-        raise RedfishPowerEquipmentNotFoundError("The service does not contain any power equipment")
+        raise exceptions.RedfishNotImplemented("The service does not contain any power equipment")
 
     # Get the power equipment sets
-    power_equipment = context.get(service_root.dict["PowerEquipment"]["@odata.id"])
+    power_equipment = context.get(context.root_resp.dict["PowerEquipment"]["@odata.id"])
     verify_response(power_equipment)
 
     # Build up the lists of identifiers from the power equipment
@@ -313,14 +297,14 @@ def get_power_equipment(
     else:
         all_power_equipment = get_power_equipment_ids(context)
         if power_equipment_type.plural not in all_power_equipment:
-            raise RedfishPowerEquipmentNotFoundError(
+            raise exceptions.RedfishNotImplemented(
                 "The service does not contain any {}".format(power_equipment_type.plural)
             )
         avail_power_equipment = all_power_equipment[power_equipment_type.plural]
         if len(avail_power_equipment) == 1:
             power_equipment["Info"] = context.get(power_equipment_uri_pattern.format(avail_power_equipment[0]))
         else:
-            raise RedfishPowerEquipmentNotFoundError(
+            raise exceptions.RedfishNotImplemented(
                 "The service contains multiple {}; a target power equipment needs to be specified: {}".format(
                     power_equipment_type.plural, ", ".join(avail_power_equipment)
                 )
@@ -331,11 +315,11 @@ def get_power_equipment(
         if avail_power_equipment is None:
             all_equipment = get_power_equipment_ids(context)
             if power_equipment_type.plural not in all_equipment:
-                raise RedfishPowerEquipmentNotFoundError(
+                raise exceptions.RedfishNotImplemented(
                     "The service does not contain any {}".format(power_equipment_type.plural)
                 )
             avail_equipment = all_equipment[power_equipment_type.plural]
-        raise RedfishPowerEquipmentNotFoundError(
+        raise exceptions.RedfishNotImplemented(
             "The service does not contain any {} called {}; valid {}: {}".format(
                 power_equipment_type.plural, power_equipment_id, power_equipment_type.plural, ", ".join(avail_equipment)
             )
@@ -448,7 +432,7 @@ def get_power_equipment_electrical(
 
     # Check that the power equipment has the desired electrical component type
     if power_equipment_electrical_type.plural not in power_equipment["Info"].dict:
-        raise RedfishPowerEquipmentElectricalNotFoundError(
+        raise exceptions.RedfishNotImplemented(
             "{} {} does not contain any {}".format(
                 power_equipment_type.plural, power_equipment["Info"].dict["Id"], power_equipment_electrical_type.plural
             )
@@ -470,7 +454,7 @@ def get_power_equipment_electrical(
         if len(avail_electrical) == 1:
             electrical = context.get(power_equipment_electrical_uri_pattern.format(avail_electrical[0]))
         else:
-            raise RedfishPowerEquipmentElectricalNotFoundError(
+            raise exceptions.RedfishNotImplemented(
                 "{} {} contains multiple {}; a target component needs to be specified: {}".format(
                     power_equipment_type.plural,
                     power_equipment["Info"].dict["Id"],
@@ -485,7 +469,7 @@ def get_power_equipment_electrical(
             avail_electrical = get_collection_ids(
                 context, power_equipment["Info"].dict[power_equipment_electrical_type.plural]["@odata.id"]
             )
-        raise RedfishPowerEquipmentNotFoundError(
+        raise exceptions.RedfishNotImplemented(
             "{} {} does not contain any {} called {}; valid {}: {}".format(
                 power_equipment_type.plural,
                 power_equipment["Info"].dict["Id"],
@@ -603,6 +587,7 @@ def print_power_equipment_electrical_summary(power_equipment, electrical_type, p
                     electrical_type.plural,
                 )
             )
+            print("")
         return
 
     electrical_line_format = "  {:16s} | {:18s} | {:20s} | {:12s} | {:12s} | {:12s} | {:12s}"

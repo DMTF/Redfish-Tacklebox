@@ -14,18 +14,39 @@ Brief : This file contains the definitions and functionalities for scanning a
 
 import warnings
 import xlsxwriter
-from .collections import get_collection_ids
+from .collections import get_collection_ids, get_collection_member, get_collection_members
 from .messages import verify_response
 from . import config
+from . import exceptions
 
-
-class RedfishChassisNotFoundError(Exception):
+class RedfishChassisNotFoundError(exceptions.RedfishNotImplemented):
     """
     Raised when a matching chassis cannot be found
+    NOTE: A third party tool was using this directly; keeping the definition for backward compatibility
     """
 
     pass
 
+_chassis_uri_collection = "/redfish/v1/Chassis"
+
+def get_chassis_ids(context):
+    """
+    Finds the chassis collection and returns all of the member's identifiers
+
+    Args:
+        context: The Redfish client object with an open session
+
+    Returns:
+        A list of identifiers of the members of the chassis collection
+    """
+
+    # Get the service root to find the chassis collection
+    if "Chassis" not in context.root_resp.dict:
+        # No chassis collection
+        raise exceptions.RedfishChassisNotFoundError("Service does not contain a chassis collection")
+
+    # Get the chassis collection and iterate through its collection
+    return get_collection_ids(context, context.root_resp.dict["Chassis"]["@odata.id"])
 
 def get_system_inventory(context):
     """
@@ -39,21 +60,20 @@ def get_system_inventory(context):
         A list containing all system component information
     """
 
-    chassis_uri_pattern = "/redfish/v1/Chassis/{}"
     inventory_list = []
 
     # Get the set of chassis instances to initialize the structure
     try:
-        chassis_ids = get_chassis_ids(context)
+        chassis_members = get_collection_members(context, _chassis_uri_collection)
     except Exception:
         # No chassis instances
         return inventory_list
 
     # Set up the inventory list based on the chassis instances found
     # This is done prior to cataloging anything since depending on how links are used, some devices might point back to a chassis instance not yet cataloged
-    for chassis_id in chassis_ids:
+    for chassis in chassis_members:
         chassis_instance = {
-            "ChassisName": chassis_id,
+            "ChassisName": chassis["Id"],
             "Chassis": [],
             "Processors": [],
             "Memory": [],
@@ -66,23 +86,13 @@ def get_system_inventory(context):
         inventory_list.append(chassis_instance)
 
     # Go through each chassis and catalog the results
-    for chassis_id in chassis_ids:
-        chassis_uri = chassis_uri_pattern.format(chassis_id)
-        chassis = context.get(chassis_uri)
-        try:
-            verify_response(chassis)
-        except Exception:
-            if config.__workarounds__:
-                warnings.warn("Could not access '{}'.  Contact your vendor.  Skipping...".format(chassis_uri))
-                continue
-            else:
-                raise
-        catalog_resource(context, chassis.dict, inventory_list, chassis_id)
+    for chassis in chassis_members:
+        _catalog_resource(context, chassis, inventory_list, chassis["Id"])
 
     return inventory_list
 
 
-def catalog_array(context, resource, name, inventory, chassis_id):
+def _catalog_array(context, resource, name, inventory, chassis_id):
     """
     Catalogs an array of resources for the inventory list
 
@@ -107,10 +117,10 @@ def catalog_array(context, resource, name, inventory, chassis_id):
                     continue
                 else:
                     raise
-            catalog_resource(context, member_res.dict, inventory, chassis_id)
+            _catalog_resource(context, member_res.dict, inventory, chassis_id)
 
 
-def catalog_collection(context, resource, name, inventory, chassis_id):
+def _catalog_collection(context, resource, name, inventory, chassis_id):
     """
     Catalogs a collection of resources for the inventory list
 
@@ -138,10 +148,10 @@ def catalog_collection(context, resource, name, inventory, chassis_id):
                 return
             else:
                 raise
-        catalog_array(context, collection.dict, "Members", inventory, chassis_id)
+        _catalog_array(context, collection.dict, "Members", inventory, chassis_id)
 
 
-def catalog_resource(context, resource, inventory, chassis_id):
+def _catalog_resource(context, resource, inventory, chassis_id):
     """
     Catalogs a resource for the inventory list
 
@@ -157,31 +167,31 @@ def catalog_resource(context, resource, inventory, chassis_id):
     # Based on the resource type, see if anything needs to be cataloged within it
     if resource_type == "Chassis":
         # Catalog all of the components within the chassis
-        catalog_collection(context, resource, "NetworkAdapters", inventory, chassis_id)
-        catalog_collection(context, resource, "Drives", inventory, chassis_id)
-        catalog_collection(context, resource, "PCIeDevices", inventory, chassis_id)
-        catalog_collection(context, resource, "Memory", inventory, chassis_id)
+        _catalog_collection(context, resource, "NetworkAdapters", inventory, chassis_id)
+        _catalog_collection(context, resource, "Drives", inventory, chassis_id)
+        _catalog_collection(context, resource, "PCIeDevices", inventory, chassis_id)
+        _catalog_collection(context, resource, "Memory", inventory, chassis_id)
         if "Links" in resource:
-            catalog_array(context, resource["Links"], "Drives", inventory, chassis_id)
-            catalog_array(context, resource["Links"], "PCIeDevices", inventory, chassis_id)
-            catalog_array(context, resource["Links"], "Switches", inventory, chassis_id)
-            catalog_array(context, resource["Links"], "ComputerSystems", inventory, chassis_id)
+            _catalog_array(context, resource["Links"], "Drives", inventory, chassis_id)
+            _catalog_array(context, resource["Links"], "PCIeDevices", inventory, chassis_id)
+            _catalog_array(context, resource["Links"], "Switches", inventory, chassis_id)
+            _catalog_array(context, resource["Links"], "ComputerSystems", inventory, chassis_id)
     elif resource_type == "ComputerSystem":
         # Catalog all of the components within the system
-        catalog_collection(context, resource, "Processors", inventory, chassis_id)
-        catalog_collection(context, resource, "Memory", inventory, chassis_id)
-        catalog_collection(context, resource, "SimpleStorage", inventory, chassis_id)
-        catalog_collection(context, resource, "Storage", inventory, chassis_id)
+        _catalog_collection(context, resource, "Processors", inventory, chassis_id)
+        _catalog_collection(context, resource, "Memory", inventory, chassis_id)
+        _catalog_collection(context, resource, "SimpleStorage", inventory, chassis_id)
+        _catalog_collection(context, resource, "Storage", inventory, chassis_id)
         # The system itself does not get cataloged (the chassis representation should cover this)
         return
     elif resource_type == "Storage":
         # Catalog the drives and storage controllers in the storage subsystem
-        catalog_array(context, resource, "Drives", inventory, chassis_id)
+        _catalog_array(context, resource, "Drives", inventory, chassis_id)
         if "StorageControllers" in resource:
             for index, controller in enumerate(resource["StorageControllers"]):
                 controller["@odata.type"] = "#StorageController.StorageController"
                 controller["Id"] = controller["MemberId"]
-                catalog_resource(context, controller, inventory, chassis_id)
+                _catalog_resource(context, controller, inventory, chassis_id)
         # The storage subsystem itself does not get cataloged
         return
     elif resource_type == "SimpleStorage":
@@ -196,7 +206,7 @@ def catalog_resource(context, resource, inventory, chassis_id):
                 drive["@odata.id"] = "{}#/Devices/{}".format(resource["@odata.id"], index)
                 drive["@odata.type"] = "#Drive.Drive"
                 drive["Id"] = drive["Name"]
-                catalog_resource(context, drive, inventory, chassis_id)
+                _catalog_resource(context, drive, inventory, chassis_id)
         # The simple storage subsystem itself does not get cataloged
         return
 
@@ -427,24 +437,3 @@ def write_system_inventory(inventory_list, file_name):
                 row += 1
 
     workbook.close()
-
-
-def get_chassis_ids(context):
-    """
-    Finds the chassis collection and returns all of the member's identifiers
-
-    Args:
-        context: The Redfish client object with an open session
-
-    Returns:
-        A list of identifiers of the members of the chassis collection
-    """
-
-    # Get the service root to find the chassis collection
-    service_root = context.get("/redfish/v1/")
-    if "Chassis" not in service_root.dict:
-        # No chassis collection
-        raise RedfishChassisNotFoundError("Service does not contain a chassis collection")
-
-    # Get the chassis collection and iterate through its collection
-    return get_collection_ids(context, service_root.dict["Chassis"]["@odata.id"])

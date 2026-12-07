@@ -13,51 +13,13 @@ Brief : This file contains the definitions and functionalities for interacting
 """
 
 import sys
-from .collections import get_collection_ids
+from .collections import get_collection_ids, get_collection_member, get_collection_members
 from .messages import verify_response
 from .resets import reset_types
 from .resets import reset_to_defaults_types
+from . import exceptions
 
-
-class RedfishManagerNotFoundError(Exception):
-    """
-    Raised when a matching manager cannot be found
-    """
-
-    pass
-
-
-class RedfishManagerNetworkProtocolNotFoundError(Exception):
-    """
-    Raised when a matching manager does not contain network protocol information
-    """
-
-    pass
-
-
-class RedfishManagerEthIntNotFoundError(Exception):
-    """
-    Raised when a matching Ethernet interface cannot be found
-    """
-
-    pass
-
-
-class RedfishManagerResetNotFoundError(Exception):
-    """
-    Raised when the Reset action cannot be found
-    """
-
-    pass
-
-
-class RedfishManagerResetToDefaultsNotFoundError(Exception):
-    """
-    Raised when the ResetToDefaults action cannot be found
-    """
-
-    pass
-
+_managers_uri_collection = "/redfish/v1/Managers"
 
 def get_manager_ids(context):
     """
@@ -70,14 +32,7 @@ def get_manager_ids(context):
         A list of identifiers of the members of the manager collection
     """
 
-    # Get the service root to find the manager collection
-    service_root = context.get("/redfish/v1/")
-    if "Managers" not in service_root.dict:
-        # No manager collection
-        raise RedfishManagerNotFoundError("The service does not contain a manager collection")
-
-    # Get the manager collection and iterate through its collection
-    return get_collection_ids(context, service_root.dict["Managers"]["@odata.id"])
+    return get_collection_ids(context, _managers_uri_collection)
 
 
 def get_manager(context, manager_id=None):
@@ -92,35 +47,7 @@ def get_manager(context, manager_id=None):
         The manager resource
     """
 
-    manager_uri_pattern = "/redfish/v1/Managers/{}"
-    avail_managers = None
-
-    # If given an identifier, get the manager directly
-    if manager_id is not None:
-        manager = context.get(manager_uri_pattern.format(manager_id))
-    # No identifier given; see if there's exactly one member
-    else:
-        avail_managers = get_manager_ids(context)
-        if len(avail_managers) == 1:
-            manager = context.get(manager_uri_pattern.format(avail_managers[0]))
-        else:
-            raise RedfishManagerNotFoundError(
-                "The service does not contain exactly one manager; a target manager needs to be specified: {}".format(
-                    ", ".join(avail_managers)
-                )
-            )
-
-    # Check the response and return the manager if the response is good
-    if manager.status == 404:
-        if avail_managers is None:
-            avail_managers = get_manager_ids(context)
-        raise RedfishManagerNotFoundError(
-            "The service does not contain a manager called {}; valid managers: {}".format(
-                manager_id, ", ".join(avail_managers)
-            )
-        )
-    verify_response(manager)
-    return manager
+    return get_collection_member(context, _managers_uri_collection, manager_id)
 
 
 def set_manager(context, manager_id=None, date_time=None, date_time_offset=None, service_id=None):
@@ -151,11 +78,7 @@ def set_manager(context, manager_id=None, date_time=None, date_time_offset=None,
         payload["ServiceIdentification"] = service_id
 
     # Update the manager
-    headers = None
-    etag = manager.getheader("ETag")
-    if etag is not None:
-        headers = {"If-Match": etag}
-    response = context.patch(manager.dict["@odata.id"], body=payload, headers=headers)
+    response = context.patch(manager["@odata.id"], body=payload, headers={"If-Match": manager.get("@odata.etag")} if "@odata.etag" in manager else None)
     verify_response(response)
     return response
 
@@ -186,10 +109,10 @@ def print_manager(manager):
         "SerialNumber",
         "ServiceIdentification",
     ]
-    print("Manager {} Info".format(manager.dict["Id"]))
+    print("Manager {} Info".format(manager["Id"]))
     for property in manager_properties:
-        if property in manager.dict:
-            prop_val = manager.dict[property]
+        if property in manager:
+            prop_val = manager[property]
             if isinstance(prop_val, list):
                 prop_val = ", ".join([i for i in prop_val if i is not None])
             elif property == "Status":
@@ -216,17 +139,17 @@ def get_manager_reset_info(context, manager_id=None, manager=None):
         manager = get_manager(context, manager_id)
 
     # Check that there is a Reset action
-    if "Actions" not in manager.dict:
-        raise RedfishManagerResetNotFoundError(
-            "Manager {} does not support the Reset action".format(manager.dict["Id"])
+    if "Actions" not in manager:
+        raise exceptions.RedfishNotImplemented(
+            "Manager '{}' does not support the Reset action".format(manager["Id"])
         )
-    if "#Manager.Reset" not in manager.dict["Actions"]:
-        raise RedfishManagerResetNotFoundError(
-            "Manager {} does not support the Reset action".format(manager.dict["Id"])
+    if "#Manager.Reset" not in manager["Actions"]:
+        raise exceptions.RedfishNotImplemented(
+            "Manager '{}' does not support the Reset action".format(manager["Id"])
         )
 
     # Extract the info about the Reset action
-    reset_action = manager.dict["Actions"]["#Manager.Reset"]
+    reset_action = manager["Actions"]["#Manager.Reset"]
     reset_uri = reset_action["target"]
 
     if "@Redfish.ActionInfo" not in reset_action:
@@ -266,7 +189,7 @@ def manager_reset(context, manager_id=None, reset_type=None):
     reset_type_values = reset_types
     if reset_type is not None:
         if reset_type not in reset_type_values:
-            raise ValueError("{} is not an allowable reset type ({})".format(reset_type, ", ".join(reset_type_values)))
+            raise exceptions.RedfishNotImplemented("{} is not an allowable reset type ({})".format(reset_type, ", ".join(reset_type_values)))
 
     # Locate the reset action
     reset_uri, reset_parameters = get_manager_reset_info(context, manager_id)
@@ -320,17 +243,17 @@ def get_manager_reset_to_defaults_info(context, manager_id=None, manager=None):
         manager = get_manager(context, manager_id)
 
     # Check that there is a Reset action
-    if "Actions" not in manager.dict:
-        raise RedfishManagerResetToDefaultsNotFoundError(
-            "Manager {} does not support the ResetToDefaults action".format(manager.dict["Id"])
+    if "Actions" not in manager:
+        raise exceptions.RedfishNotImplemented(
+            "Manager '{}' does not support the ResetToDefaults action".format(manager["Id"])
         )
-    if "#Manager.ResetToDefaults" not in manager.dict["Actions"]:
-        raise RedfishManagerResetToDefaultsNotFoundError(
-            "Manager {} does not support the ResetToDefaults action".format(manager.dict["Id"])
+    if "#Manager.ResetToDefaults" not in manager["Actions"]:
+        raise exceptions.RedfishNotImplemented(
+            "Manager '{}' does not support the ResetToDefaults action".format(manager["Id"])
         )
 
     # Extract the info about the ResetToDefaults action
-    reset_action = manager.dict["Actions"]["#Manager.ResetToDefaults"]
+    reset_action = manager["Actions"]["#Manager.ResetToDefaults"]
     reset_uri = reset_action["target"]
 
     if "@Redfish.ActionInfo" not in reset_action:
@@ -370,7 +293,7 @@ def manager_reset_to_defaults(context, manager_id=None, reset_type=None):
     reset_to_default_type_values = reset_to_defaults_types
     if reset_type is not None:
         if reset_type not in reset_to_default_type_values:
-            raise ValueError(
+            raise exceptions.RedfishNotImplemented(
                 "{} is not an allowable reset type ({})".format(reset_type, ", ".join(reset_to_default_type_values))
             )
 
@@ -419,18 +342,19 @@ def get_manager_network_protocol(context, manager_id=None):
     Returns:
         The ManagerNetworkProtocol resource
     """
+
     # Get the manager to find its network protocol information
     manager = get_manager(context, manager_id)
-    if "NetworkProtocol" not in manager.dict:
+    if "NetworkProtocol" not in manager:
         # No network protocol information
-        raise RedfishManagerNetworkProtocolNotFoundError(
-            "Manager {} does not contain network protocol information".format(manager.dict["Id"])
+        raise exceptions.RedfishNotImplemented(
+            "Manager '{}' does not contain network protocol information".format(manager["Id"])
         )
 
     # Get the network protocol information
-    response = context.get(manager.dict["NetworkProtocol"]["@odata.id"])
+    response = context.get(manager["NetworkProtocol"]["@odata.id"])
     verify_response(response)
-    return response
+    return response.dict
 
 
 def set_manager_network_protocol(context, manager_id=None, network_protocol=None):
@@ -445,26 +369,14 @@ def set_manager_network_protocol(context, manager_id=None, network_protocol=None
     Returns:
         The response of the PATCH
     """
-    # Get the manager to find its network protocol information
-    manager = get_manager(context, manager_id)
-    if "NetworkProtocol" not in manager.dict:
-        # No network protocol information
-        raise RedfishManagerNetworkProtocolNotFoundError(
-            "Manager {} does not contain network protocol information".format(manager.dict["Id"])
-        )
 
     # Get the current network protocol information
-    response = context.get(manager.dict["NetworkProtocol"]["@odata.id"])
-    verify_response(response)
-    headers = None
-    etag = response.getheader("ETag")
-    if etag is not None:
-        headers = {"If-Match": etag}
+    manager_network_protocol = get_manager_network_protocol(context, manager_id)
 
     # Set the network protocol information
     if network_protocol is None:
         network_protocol = {}
-    response = context.patch(manager.dict["NetworkProtocol"]["@odata.id"], body=network_protocol, headers=headers)
+    response = context.patch(manager_network_protocol["@odata.id"], body=network_protocol, headers={"If-Match": manager_network_protocol.get("@odata.etag")} if "@odata.etag" in manager_network_protocol else None)
     verify_response(response)
     return response
 
@@ -495,40 +407,40 @@ def print_manager_network_protocol(network_protocol):
     ]
     network_protocol_line_format = "  {:16s} | {:8s} | {:6s} | {}"
     print("Manager Network Protocol Info")
-    print("")
     print(network_protocol_line_format.format("Protocol", "Enabled", "Port", "Other Settings"))
 
     for property in network_protocol_properties:
-        if property in network_protocol.dict:
+        if property in network_protocol:
             other_str = ""
             if property == "SSDP":
                 # For SSDP, extract the NOTIFY settings
                 other_str = []
-                if "NotifyIPv6Scope" in network_protocol.dict[property]:
-                    other_str.append("NOTIFY IPv6 Scope: {}".format(network_protocol.dict[property]["NotifyIPv6Scope"]))
-                if "NotifyTTL" in network_protocol.dict[property]:
-                    other_str.append("NOTIFY TTL: {}".format(network_protocol.dict[property]["NotifyTTL"]))
-                if "NotifyMulticastIntervalSeconds" in network_protocol.dict[property]:
+                if "NotifyIPv6Scope" in network_protocol[property]:
+                    other_str.append("NOTIFY IPv6 Scope: {}".format(network_protocol[property]["NotifyIPv6Scope"]))
+                if "NotifyTTL" in network_protocol[property]:
+                    other_str.append("NOTIFY TTL: {}".format(network_protocol[property]["NotifyTTL"]))
+                if "NotifyMulticastIntervalSeconds" in network_protocol[property]:
                     other_str.append(
                         "NOTIFY ALIVE Interval: {}".format(
-                            network_protocol.dict[property]["NotifyMulticastIntervalSeconds"]
+                            network_protocol[property]["NotifyMulticastIntervalSeconds"]
                         )
                     )
                 other_str = ", ".join(other_str)
             if property == "NTP":
                 # For NTP, extract the servers; need to skip "empty" slots potentially
-                if "NTPServers" in network_protocol.dict[property]:
+                if "NTPServers" in network_protocol[property]:
                     other_str = "NTP Servers: " + ", ".join(
-                        [i for i in network_protocol.dict[property]["NTPServers"] if i is not None]
+                        [i for i in network_protocol[property]["NTPServers"] if i is not None]
                     )
             print(
                 network_protocol_line_format.format(
                     property,
-                    str(network_protocol.dict[property].get("ProtocolEnabled", "")),
-                    str(network_protocol.dict[property].get("Port", "")),
+                    str(network_protocol[property].get("ProtocolEnabled", "")),
+                    str(network_protocol[property].get("Port", "")),
                     other_str,
                 )
             )
+    print("")
 
 
 def get_manager_ethernet_interface_ids(context, manager_id=None):
@@ -545,14 +457,14 @@ def get_manager_ethernet_interface_ids(context, manager_id=None):
 
     # Get the manager to find its Ethernet interface collection
     manager = get_manager(context, manager_id)
-    if "EthernetInterfaces" not in manager.dict:
+    if "EthernetInterfaces" not in manager:
         # No Ethernet interface collection
-        raise RedfishManagerEthIntNotFoundError(
-            "Manager {} does not contain an Ethernet interface collection".format(manager.dict["Id"])
+        raise exceptions.RedfishNotImplemented(
+            "Manager '{}' does not contain an Ethernet interface collection".format(manager["Id"])
         )
 
     # Get the Ethernet interface collection and iterate through its collection
-    return get_collection_ids(context, manager.dict["EthernetInterfaces"]["@odata.id"])
+    return get_collection_ids(context, manager["EthernetInterfaces"]["@odata.id"])
 
 
 def get_manager_ethernet_interface(context, manager_id=None, interface_id=None):
@@ -568,40 +480,14 @@ def get_manager_ethernet_interface(context, manager_id=None, interface_id=None):
         The EthernetInterface resource for the manager
     """
 
-    interface_uri_pattern = "/redfish/v1/Managers/{}/EthernetInterfaces/{}"
-    avail_interfaces = None
+    interface_uri_pattern = "/redfish/v1/Managers/{}/EthernetInterfaces"
 
     # Get the manager identifier in order to build the full URI later
     if manager_id is None:
         manager = get_manager(context, None)
-        manager_id = manager.dict["Id"]
+        manager_id = manager["Id"]
 
-    # If given an identifier, get the Ethernet interface directly
-    if interface_id is not None:
-        interface = context.get(interface_uri_pattern.format(manager_id, interface_id))
-    # No identifier given; see if there's exactly one member
-    else:
-        avail_interfaces = get_manager_ethernet_interface_ids(context, manager_id)
-        if len(avail_interfaces) == 1:
-            interface = context.get(interface_uri_pattern.format(manager_id, avail_interfaces[0]))
-        else:
-            raise RedfishManagerEthIntNotFoundError(
-                "Manager {} does not contain exactly one Ethernet interface; a target Ethernet interface needs to be specified: {}".format(
-                    manager_id, ", ".join(avail_interfaces)
-                )
-            )
-
-    # Check the response and return the Ethernet interface if the response is good
-    if interface.status == 404:
-        if avail_interfaces is None:
-            avail_interfaces = get_manager_ethernet_interface_ids(context, manager_id)
-        raise RedfishManagerEthIntNotFoundError(
-            "Manager {} does not contain an Ethernet interface called {}; valid Ethernet interfaces: {}".format(
-                manager_id, interface_id, ", ".join(avail_interfaces)
-            )
-        )
-    verify_response(interface)
-    return interface
+    return get_collection_member(context, interface_uri_pattern.format(manager_id), interface_id)
 
 
 def set_manager_ethernet_interface(
@@ -647,7 +533,7 @@ def set_manager_ethernet_interface(
     if vlan is not None:
         payload["VLAN"] = vlan
     if ipv4_addresses is not None:
-        if "IPv4StaticAddresses" in interface.dict:
+        if "IPv4StaticAddresses" in interface:
             payload["IPv4StaticAddresses"] = ipv4_addresses
         else:
             # Older services manage static addresses through the "assigned addresses" property
@@ -666,11 +552,7 @@ def set_manager_ethernet_interface(
         payload["FQDN"] = fqdn
     if static_name_servers is not None:
         payload["StaticNameServers"] = static_name_servers
-    headers = None
-    etag = interface.getheader("ETag")
-    if etag is not None:
-        headers = {"If-Match": etag}
-    response = context.patch(interface.dict["@odata.id"], body=payload, headers=headers)
+    response = context.patch(interface["@odata.id"], body=payload, headers={"If-Match": interface.get("@odata.etag")} if "@odata.etag" in interface else None)
     verify_response(response)
     return response
 
@@ -699,10 +581,10 @@ def print_manager_ethernet_interface(interface):
         "NameServers",
         "StaticNameServers",
     ]
-    print("Ethernet Interface {} Info".format(interface.dict["Id"]))
+    print("Ethernet Interface {} Info".format(interface["Id"]))
     for property in interface_properties:
-        if property in interface.dict:
-            prop_val = interface.dict[property]
+        if property in interface:
+            prop_val = interface[property]
             if isinstance(prop_val, list):
                 prop_val = ", ".join([i for i in prop_val if i is not None])
             elif property == "Status":
@@ -710,19 +592,19 @@ def print_manager_ethernet_interface(interface):
             print(interface_line_format.format(property, prop_val))
     print("")
 
-    if "VLAN" in interface.dict:
+    if "VLAN" in interface:
         print("  VLAN Info")
-        print("    Enabled: {}".format(interface.dict["VLAN"].get("VLANEnable", False)))
-        print("    ID: {}".format(interface.dict["VLAN"].get("VLANId", "N/A")))
-        print("    Priority: {}".format(interface.dict["VLAN"].get("VLANPriority", "N/A")))
+        print("    Enabled: {}".format(interface["VLAN"].get("VLANEnable", False)))
+        print("    ID: {}".format(interface["VLAN"].get("VLANId", "N/A")))
+        print("    Priority: {}".format(interface["VLAN"].get("VLANPriority", "N/A")))
         print("")
 
     print("  IPv4 Info")
-    if "DHCPv4" in interface.dict:
-        print("    DHCP Enabled: {}".format(interface.dict["DHCPv4"]["DHCPEnabled"]))
-    if "IPv4Addresses" in interface.dict:
+    if "DHCPv4" in interface:
+        print("    DHCP Enabled: {}".format(interface["DHCPv4"]["DHCPEnabled"]))
+    if "IPv4Addresses" in interface:
         print("    Assigned Addresses")
-        for i, address in enumerate(interface.dict["IPv4Addresses"]):
+        for i, address in enumerate(interface["IPv4Addresses"]):
             if address is None:
                 print("      Empty")
             elif i == 0:
@@ -742,9 +624,9 @@ def print_manager_ethernet_interface(interface):
                         address.get("AddressOrigin", "N/A"),
                     )
                 )
-    if "IPv4StaticAddresses" in interface.dict:
+    if "IPv4StaticAddresses" in interface:
         print("    Static Addresses")
-        for i, address in enumerate(interface.dict["IPv4StaticAddresses"]):
+        for i, address in enumerate(interface["IPv4StaticAddresses"]):
             if address is None:
                 print("       Empty")
             elif i == 0:
@@ -758,11 +640,11 @@ def print_manager_ethernet_interface(interface):
     print("")
 
     print("  IPv6 Info")
-    if "DHCPv6" in interface.dict:
-        print("    DHCP Mode: {}".format(interface.dict["DHCPv6"]["OperatingMode"]))
-    if "IPv6Addresses" in interface.dict:
+    if "DHCPv6" in interface:
+        print("    DHCP Mode: {}".format(interface["DHCPv6"]["OperatingMode"]))
+    if "IPv6Addresses" in interface:
         print("    Assigned Addresses")
-        for address in interface.dict["IPv6Addresses"]:
+        for address in interface["IPv6Addresses"]:
             print(
                 "      {}/{}: {}, {}".format(
                     address.get("Address", "N/A"),
@@ -771,25 +653,25 @@ def print_manager_ethernet_interface(interface):
                     address.get("AddressState", "N/A"),
                 )
             )
-    if "IPv6StaticAddresses" in interface.dict:
+    if "IPv6StaticAddresses" in interface:
         print("    Static Addresses")
-        for address in interface.dict["IPv6StaticAddresses"]:
+        for address in interface["IPv6StaticAddresses"]:
             if address is None:
                 print("      Empty")
             else:
                 print("      {}/{}".format(address.get("Address", "N/A"), address.get("PrefixLength", "N/A")))
-    if "IPv6StaticDefaultGateways" in interface.dict:
+    if "IPv6StaticDefaultGateways" in interface:
         print("    Static Default Gateways")
-        for address in interface.dict["IPv6StaticDefaultGateways"]:
+        for address in interface["IPv6StaticDefaultGateways"]:
             if address is None:
                 print("      Empty")
             else:
                 print("      {}/{}".format(address.get("Address", "N/A"), address.get("PrefixLength", "N/A")))
-    if "IPv6DefaultGateway" in interface.dict:
-        print("    Default Gateway: {}".format(interface.dict["IPv6DefaultGateway"]))
-    if "IPv6AddressPolicyTable" in interface.dict:
+    if "IPv6DefaultGateway" in interface:
+        print("    Default Gateway: {}".format(interface["IPv6DefaultGateway"]))
+    if "IPv6AddressPolicyTable" in interface:
         print("    Address Policy Table")
-        for policy in interface.dict["IPv6AddressPolicyTable"]:
+        for policy in interface["IPv6AddressPolicyTable"]:
             if policy is None:
                 print("      Empty")
             else:

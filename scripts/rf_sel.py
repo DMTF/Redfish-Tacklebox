@@ -70,8 +70,8 @@ try:
                         redfish_obj, container_type=container_type, container_id=container, log_service_id=log_service
                     )
                     if (
-                        log_service_resp.dict.get("LogEntryType") == "SEL"
-                        or log_service_resp.dict["Id"].upper() == "SEL"
+                        log_service_resp.get("LogEntryType") == "SEL"
+                        or log_service_resp["Id"].upper() == "SEL"
                     ):
                         match = True
                         break

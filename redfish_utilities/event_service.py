@@ -12,24 +12,19 @@ Brief : This file contains the definitions and functionalities for managing
         accounts on a Redfish Service
 """
 
+from .collections import get_collection_ids, get_collection_member, get_collection_members
 from .messages import verify_response
+from . import exceptions
 
-
-class RedfishEventServiceNotFoundError(Exception):
+class RedfishEventServiceNotFoundError(exceptions.RedfishNotImplemented):
     """
-    Raised when the event service cannot be found
-    """
-
-    pass
-
-
-class RedfishEventSubscriptionNotFoundError(Exception):
-    """
-    Raised when the specified event subscription cannot be found
+    Raised when the event service is not supported
+    NOTE: A third party tool was using this directly; keeping the definition for backward compatibility
     """
 
     pass
 
+_event_subscriptions_uri_collection = "/redfish/v1/EventService/Subscriptions"
 
 def get_event_service(context):
     """
@@ -43,13 +38,13 @@ def get_event_service(context):
     """
 
     # Get the service root to find the event service
-    service_root = context.get("/redfish/v1/")
-    if "EventService" not in service_root.dict:
+    if "EventService" not in context.root_resp.dict:
         # No event service
         raise RedfishEventServiceNotFoundError("Service does not contain an event service")
 
     # Get the event service
-    event_service = context.get(service_root.dict["EventService"]["@odata.id"])
+    event_service = context.get(context.root_resp.dict["EventService"]["@odata.id"])
+    verify_response(event_service)
     return event_service.dict
 
 
@@ -106,6 +101,7 @@ def print_event_service(service):
     else:
         sse_filters = "Unknown/Unspecified"
     print("  SSE Filter Parameters: {}".format(sse_filters))
+    print("")
 
 
 def get_event_subscriptions(context):
@@ -119,19 +115,7 @@ def get_event_subscriptions(context):
         A list containing all event subscriptions
     """
 
-    # Get the event service
-    event_service = get_event_service(context)
-    if "Subscriptions" not in event_service:
-        # No subscriptions
-        raise RedfishEventServiceNotFoundError("Service does not contain a subscription collection")
-
-    # Get each of the event subscriptions
-    subscriptions = []
-    subscription_col = context.get(event_service["Subscriptions"]["@odata.id"])
-    for subscription_member in subscription_col.dict["Members"]:
-        subscription = context.get(subscription_member["@odata.id"])
-        subscriptions.append(subscription.dict)
-    return subscriptions
+    return get_collection_members(context, _event_subscriptions_uri_collection)
 
 
 def print_event_subscriptions(subscriptions):
@@ -148,6 +132,7 @@ def print_event_subscriptions(subscriptions):
 
     if len(subscriptions) == 0:
         print("  No subscriptions")
+        print("")
         return
 
     for subscription in subscriptions:
@@ -170,6 +155,7 @@ def print_event_subscriptions(subscriptions):
                 header_names = list(header.keys())
                 header_list.extend(header_names)
             print(subscription_line_format.format("", "HTTP Headers", ", ".join(header_list)))
+    print("")
 
 
 def create_event_subscription(
@@ -211,7 +197,7 @@ def create_event_subscription(
     event_service = get_event_service(context)
     if "Subscriptions" not in event_service:
         # No subscriptions
-        raise RedfishEventServiceNotFoundError("Service does not contain a subscription collection")
+        raise exceptions.RedfishNotImplemented("Service does not contain a subscription collection")
 
     # Form the POST request
     payload = {"Destination": destination, "Protocol": "Redfish"}
@@ -254,15 +240,7 @@ def delete_event_subscription(context, id):
         The response of the DELETE
     """
 
-    # Get the current subscriptions
-    subscriptions = get_event_subscriptions(context)
-
-    # Find the matching subscription and delete it
-    for subscription in subscriptions:
-        if subscription["Id"] == id:
-            response = context.delete(subscription["@odata.id"])
-            verify_response(response)
-            return response
-
-    # No matches found
-    raise RedfishEventSubscriptionNotFoundError("Service does not contain an event subscription called {}".format(id))
+    subscription = get_collection_member(context, _event_subscriptions_uri_collection, id)
+    response = context.delete(subscription["@odata.id"])
+    verify_response(response)
+    return response
