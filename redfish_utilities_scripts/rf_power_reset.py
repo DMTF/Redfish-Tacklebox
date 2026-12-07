@@ -1,15 +1,13 @@
-#! /usr/bin/python
 # Copyright Notice:
 # Copyright 2019-2026 DMTF. All rights reserved.
 # License: BSD 3-Clause License. For full text see link: https://github.com/DMTF/Redfish-Tacklebox/blob/main/LICENSE.md
 
 """
-Redfish System Inventory
+Redfish Power Reset
 
-File : rf_sys_inventory.py
+File : rf_power_reset.py
 
-Brief : This script uses the redfish_utilities module to dump system inventory
-        information
+Brief : This script uses the redfish_utilities module to perform a reset of the system
 """
 
 import argparse
@@ -24,42 +22,25 @@ from redfish.messages import RedfishPasswordChangeRequiredError
 import redfish_utilities
 
 # Get the input arguments
-argget = argparse.ArgumentParser(description="A tool to walk a Redfish service and list component information")
+argget = argparse.ArgumentParser(description="A tool to perform a power/reset operation of a system")
 argget.add_argument("--user", "-u", type=str, required=True, help="The user name for authentication")
 argget.add_argument("--password", "-p", type=str, required=True, help="The password for authentication")
 argget.add_argument("--rhost", "-r", type=str, required=True, help="The address of the Redfish service (with scheme)")
+argget.add_argument("--system", "-s", type=str, help="The ID of the system to reset")
 argget.add_argument(
-    "--details", "-details", action="store_true", help="Indicates if the full details of each component should be shown"
+    "--type", "-t", type=str, help="The type of power/reset operation to perform", choices=redfish_utilities.reset_types
 )
 argget.add_argument(
-    "--noabsent", "-noabsent", action="store_true", help="Indicates if absent devices should be skipped"
-)
-argget.add_argument(
-    "--write",
-    "-w",
-    nargs="?",
-    const="Device_Inventory",
-    type=str,
-    help="Indicates if the inventory should be written to a spreadsheet and what the file name should be if given",
-)
-argget.add_argument(
-    "--workaround",
-    "-workaround",
-    action="store_true",
-    help="Indicates if workarounds should be attempted for non-conformant services",
-    default=False,
+    "--info", "-info", action="store_true", help="Indicates if reset and power information should be reported"
 )
 argget.add_argument("--debug", action="store_true", help="Creates debug file showing HTTP traces and exceptions")
 args = argget.parse_args()
 
-if args.workaround:
-    redfish_utilities.config.__workarounds__ = True
-
 if args.debug:
-    log_file = "rf_sys_inventory-{}.log".format(datetime.datetime.now().strftime("%Y-%m-%d-%H%M%S"))
+    log_file = "rf_power_reset-{}.log".format(datetime.datetime.now().strftime("%Y-%m-%d-%H%M%S"))
     log_format = "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
     logger = redfish.redfish_logger(log_file, log_format, logging.DEBUG)
-    logger.info("rf_sys_inventory Trace")
+    logger.info("rf_power_reset Trace")
 
 # Set up the Redfish object
 redfish_obj = None
@@ -76,12 +57,25 @@ except Exception:
 
 exit_code = 0
 try:
-    # Get and print the system inventory
-    inventory = redfish_utilities.get_system_inventory(redfish_obj)
-    redfish_utilities.print_system_inventory(inventory, args.details, args.noabsent)
-
-    if args.write:
-        redfish_utilities.write_system_inventory(inventory, args.write)
+    if args.info:
+        system_info = redfish_utilities.get_system(redfish_obj, args.system)
+        reset_uri, reset_parameters = redfish_utilities.get_system_reset_info(redfish_obj, args.system, system_info)
+        printed_reset_types = False
+        for param in reset_parameters:
+            if param["Name"] == "ResetType" and "AllowableValues" in param:
+                print("Supported reset types: {}".format(", ".join(param["AllowableValues"])))
+                printed_reset_types = True
+        if not printed_reset_types:
+            print("No reset information found")
+        if "PowerState" in system_info:
+            print("Current power state: {}".format(system_info["PowerState"]))
+        else:
+            print("No power state information found")
+    else:
+        print("Resetting the system...")
+        response = redfish_utilities.system_reset(redfish_obj, args.system, args.type)
+        response = redfish_utilities.poll_task_monitor(redfish_obj, response)
+        redfish_utilities.verify_response(response)
 except Exception as e:  # noqa: BLE001
     if args.debug:
         logger.error(f"Caught exception:\n\n{traceback.format_exc()}\n")

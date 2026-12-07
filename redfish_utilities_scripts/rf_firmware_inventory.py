@@ -1,14 +1,13 @@
-#! /usr/bin/python
 # Copyright Notice:
 # Copyright 2019-2026 DMTF. All rights reserved.
 # License: BSD 3-Clause License. For full text see link: https://github.com/DMTF/Redfish-Tacklebox/blob/main/LICENSE.md
 
 """
-Redfish Sensor List
+Redfish Firmware Inventory
 
-File : rf_sensor_list.py
+File : rf_firmware_inventory.py
 
-Brief : This script uses the redfish_utilities module to dump sensor info
+Brief : This script uses the redfish_utilities module to manage firmware inventory
 """
 
 import argparse
@@ -23,20 +22,22 @@ from redfish.messages import RedfishPasswordChangeRequiredError
 import redfish_utilities
 
 # Get the input arguments
-argget = argparse.ArgumentParser(description="A tool to walk a Redfish service and list sensor info")
+argget = argparse.ArgumentParser(description="A tool to collect firmware inventory from a Redfish service")
 argget.add_argument("--user", "-u", type=str, required=True, help="The user name for authentication")
 argget.add_argument("--password", "-p", type=str, required=True, help="The password for authentication")
 argget.add_argument("--rhost", "-r", type=str, required=True, help="The address of the Redfish service (with scheme)")
-argget.add_argument("--id", "-i", action="store_true", help="Construct sensor names using 'Id' values")
-argget.add_argument("--name", "-n", action="store_true", help="Construct sensor names using 'Name' values")
+argget.add_argument(
+    "--details", "-details", action="store_true", help="Indicates details to be shown for each firmware entry"
+)
+argget.add_argument("--id", "-i", action="store_true", help="Construct inventory names using 'Id' values")
 argget.add_argument("--debug", action="store_true", help="Creates debug file showing HTTP traces and exceptions")
 args = argget.parse_args()
 
 if args.debug:
-    log_file = "rf_sensor_list-{}.log".format(datetime.datetime.now().strftime("%Y-%m-%d-%H%M%S"))
+    log_file = "rf_firmware_inventory-{}.log".format(datetime.datetime.now().strftime("%Y-%m-%d-%H%M%S"))
     log_format = "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
     logger = redfish.redfish_logger(log_file, log_format, logging.DEBUG)
-    logger.info("rf_sensor_list Trace")
+    logger.info("rf_firmware_inventory Trace")
 
 # Set up the Redfish object
 redfish_obj = None
@@ -53,14 +54,8 @@ except Exception:
 
 exit_code = 0
 try:
-    use_id = False
-    if args.id:
-        use_id = True
-    if args.name:
-        use_id = False
-    # Get and print the sensor info
-    sensors = redfish_utilities.get_sensors(redfish_obj, use_id)
-    redfish_utilities.print_sensors(sensors)
+    firmware_inventory = redfish_utilities.get_firmware_inventory(redfish_obj)
+    redfish_utilities.print_software_inventory(firmware_inventory, details=args.details, use_id=args.id)
 except Exception as e:  # noqa: BLE001
     if args.debug:
         logger.error(f"Caught exception:\n\n{traceback.format_exc()}\n")

@@ -1,20 +1,18 @@
-#! /usr/bin/python
 # Copyright Notice:
 # Copyright 2019-2026 DMTF. All rights reserved.
 # License: BSD 3-Clause License. For full text see link: https://github.com/DMTF/Redfish-Tacklebox/blob/main/LICENSE.md
 
 """
-Redfish Diagnostic Data
+Redfish Logs
 
-File : rf_diagnostic_data.py
+File : rf_logs.py
 
-Brief : This script uses the redfish_utilities module to collect diagnostic data from a log service
+Brief : This script uses the redfish_utilities module to manage logs
 """
 
 import argparse
 import datetime
 import logging
-import os
 import sys
 import traceback
 
@@ -24,9 +22,7 @@ from redfish.messages import RedfishPasswordChangeRequiredError
 import redfish_utilities
 
 # Get the input arguments
-argget = argparse.ArgumentParser(
-    description="A tool to collect diagnostic data from a log service on a Redfish service"
-)
+argget = argparse.ArgumentParser(description="A tool to manage logs on a Redfish service")
 argget.add_argument("--user", "-u", type=str, required=True, help="The user name for authentication")
 argget.add_argument("--password", "-p", type=str, required=True, help="The password for authentication")
 argget.add_argument("--rhost", "-r", type=str, required=True, help="The address of the Redfish service (with scheme)")
@@ -39,28 +35,22 @@ argget.add_argument(
 argget.add_argument(
     "--chassis", "-c", type=str, nargs="?", default=False, help="The ID of the chassis containing the log service"
 )
-argget.add_argument("--log", "-l", type=str, help="The ID of the log service")
+argget.add_argument("--log", "-l", type=str, help="The ID of the resource containing the log service")
+argget.add_argument("--first", "-first", type=int, help="The index of the first log entry to collect")
+argget.add_argument("--max", "-max", type=int, help="The maximum number of log entries to collect")
 argget.add_argument(
-    "--type",
-    "-type",
-    type=redfish_utilities.diagnostic_data_types,
-    help="The type of diagnostic data to collect; defaults to 'Manager' if not specified",
-    choices=redfish_utilities.diagnostic_data_types,
-    default=redfish_utilities.diagnostic_data_types.MANAGER,
-)
-argget.add_argument(
-    "--oemtype",
-    "-oemtype",
+    "--starttime",
+    "-start",
     type=str,
-    help="The OEM-specific type of diagnostic data to collect; this option should only be used if the requested type is 'OEM'",
+    help="The timestamp of the oldest log entry to collect in ISO8601 date-time format",
 )
 argget.add_argument(
-    "--directory",
-    "-d",
-    type=str,
-    help="The directory to save the diagnostic data; defaults to the current directory if not specified",
-    default=".",
+    "--endtime", "-end", type=str, help="The timestamp of the newest log entry to collect in ISO8601 date-time format"
 )
+argget.add_argument(
+    "--details", "-details", action="store_true", help="Indicates details to be shown for each log entry"
+)
+argget.add_argument("--clear", "-clear", action="store_true", help="Indicates if the log should be cleared")
 argget.add_argument("--debug", action="store_true", help="Creates debug file showing HTTP traces and exceptions")
 args = argget.parse_args()
 
@@ -79,16 +69,16 @@ elif args.chassis is not False:
     container_id = args.chassis
 
 if args.debug:
-    log_file = "rf_diagnostic_data-{}.log".format(datetime.datetime.now().strftime("%Y-%m-%d-%H%M%S"))
+    log_file = "rf_logs-{}.log".format(datetime.datetime.now().strftime("%Y-%m-%d-%H%M%S"))
     log_format = "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
     logger = redfish.redfish_logger(log_file, log_format, logging.DEBUG)
-    logger.info("rf_diagnostic_data Trace")
+    logger.info("rf_logs Trace")
 
 # Set up the Redfish object
 redfish_obj = None
 try:
     redfish_obj = redfish.redfish_client(
-        base_url=args.rhost, username=args.user, password=args.password, timeout=15, max_retry=3
+        base_url=args.rhost, username=args.user, password=args.password, timeout=30, max_retry=3
     )
     redfish_obj.login(auth="session")
 except RedfishPasswordChangeRequiredError:
@@ -99,29 +89,33 @@ except Exception:
 
 exit_code = 0
 try:
-    print("Collecting diagnostic data...")
-    response = redfish_utilities.collect_diagnostic_data(
-        redfish_obj, container_type, container_id, args.log, args.type, args.oemtype
-    )
-    response = redfish_utilities.poll_task_monitor(redfish_obj, response)
-    filename, data = redfish_utilities.download_diagnostic_data(redfish_obj, response)
+    # Either clear the logs or get/print the logs
+    if args.clear:
+        # Clear log was requested
+        print("Clearing the log...")
+        response = redfish_utilities.clear_log_entries(redfish_obj, container_type, container_id, args.log)
+        response = redfish_utilities.poll_task_monitor(redfish_obj, response)
+        redfish_utilities.verify_response(response)
+    else:
+        # Print log was requested
+        log_entries = redfish_utilities.get_log_entries(
+            redfish_obj,
+            container_type=container_type,
+            container_id=container_id,
+            log_service_id=args.log,
+            first=args.first,
+            max_entries=args.max,
+            start_time=args.starttime,
+            end_time=args.endtime,
+        )
+        try:
+            from signal import SIG_DFL, SIGPIPE, signal
 
-    # Save the file
-    if not os.path.isdir(args.directory):
-        os.makedirs(args.directory)
-    path = os.path.join(args.directory, filename)
-    name_parts = filename.split(".", 1)
-    file_check = 0
-    if len(name_parts) == 1:
-        name_parts.append("")
-    while os.path.isfile(path):
-        # If the file already exists, build a new file name with a counter
-        file_check = file_check + 1
-        filename = f"{name_parts[0]}({file_check}).{name_parts[1]}"
-        path = os.path.join(args.directory, filename)
-    with open(path, "wb") as file:
-        file.write(data)
-    print(f"Saved diagnostic data to '{path}'")
+            signal(SIGPIPE, SIG_DFL)
+        except Exception:   # noqa: BLE001, S110
+            # Windows does not support SIGPIPE; no need to modify the handling
+            pass
+        redfish_utilities.print_log_entries(log_entries, args.details)
 except Exception as e:  # noqa: BLE001
     if args.debug:
         logger.error(f"Caught exception:\n\n{traceback.format_exc()}\n")
