@@ -14,11 +14,13 @@ Brief : This script uses the redfish_utilities module to dump sensor info
 import argparse
 import datetime
 import logging
-import redfish
-import redfish_utilities
-import traceback
 import sys
+import traceback
+
+import redfish
 from redfish.messages import RedfishPasswordChangeRequiredError
+
+import redfish_utilities
 
 # Get the input arguments
 argget = argparse.ArgumentParser(description="A tool to walk a Redfish service and list sensor info")
@@ -59,9 +61,9 @@ try:
     # Get and print the sensor info
     sensors = redfish_utilities.get_sensors(redfish_obj, use_id)
     redfish_utilities.print_sensors(sensors)
-except Exception as e:
+except Exception as e:  # noqa: BLE001
     if args.debug:
-        logger.error("Caught exception:\n\n{}\n".format(traceback.format_exc()))
+        logger.error(f"Caught exception:\n\n{traceback.format_exc()}\n")
     exit_code = 1
     print(e)
 finally:

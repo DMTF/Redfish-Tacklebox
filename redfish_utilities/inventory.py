@@ -13,11 +13,16 @@ Brief : This file contains the definitions and functionalities for scanning a
 """
 
 import warnings
+
 import xlsxwriter
-from .collections import get_collection_ids, get_collection_member, get_collection_members
+
+from . import config, exceptions
+from .collections import (
+    get_collection_ids,
+    get_collection_members,
+)
 from .messages import verify_response
-from . import config
-from . import exceptions
+
 
 class RedfishChassisNotFoundError(exceptions.RedfishNotImplemented):
     """
@@ -25,7 +30,6 @@ class RedfishChassisNotFoundError(exceptions.RedfishNotImplemented):
     NOTE: A third party tool was using this directly; keeping the definition for backward compatibility
     """
 
-    pass
 
 _chassis_uri_collection = "/redfish/v1/Chassis"
 
@@ -65,7 +69,7 @@ def get_system_inventory(context):
     # Get the set of chassis instances to initialize the structure
     try:
         chassis_members = get_collection_members(context, _chassis_uri_collection)
-    except Exception:
+    except Exception:   # noqa: BLE001
         # No chassis instances
         return inventory_list
 
@@ -196,9 +200,8 @@ def _catalog_resource(context, resource, inventory, chassis_id):
         return
     elif resource_type == "SimpleStorage":
         # If there is a full storage representation of this resource, skip it
-        if "Links" in resource:
-            if "Storage" in resource["Links"]:
-                return
+        if "Links" in resource and "Storage" in resource["Links"]:
+            return
 
         # Catalog the devices (as drives)
         if "Devices" in resource:
@@ -211,10 +214,8 @@ def _catalog_resource(context, resource, inventory, chassis_id):
         return
 
     # If the resource has a pointer back to chassis, use the identifier in the link for cataloging
-    if "Links" in resource:
-        if "Chassis" in resource["Links"]:
-            if isinstance(resource["Links"]["Chassis"], dict):
-                chassis_id = resource["Links"]["Chassis"]["@odata.id"].strip("/").split("/")[-1]
+    if "Links" in resource and "Chassis" in resource["Links"] and isinstance(resource["Links"]["Chassis"], dict):
+        chassis_id = resource["Links"]["Chassis"]["@odata.id"].strip("/").split("/")[-1]
 
     # Determine the location property
     location_prop = "Location"
@@ -237,16 +238,16 @@ def _catalog_resource(context, resource, inventory, chassis_id):
     # For nested properties, need to protect against malformed payloads to avoid exceptions
     try:
         catalog["Label"] = resource.get(location_prop, {}).get("PartLocation", {}).get("ServiceLabel", None)
-    except Exception:
+    except Exception:   # noqa: BLE001, S110
         pass
     try:
         catalog["State"] = resource.get("Status", {}).get("State", None)
-    except Exception:
+    except Exception:   # noqa: BLE001, S110
         pass
     # Ensure all fields are strings
-    for item in catalog:
-        if not isinstance(catalog[item], str):
-            catalog[item] = None
+    for field, value in catalog.items():
+        if not isinstance(value, str):
+            catalog[field] = None
 
     # If no label was found, build a default name
     if catalog["Label"] is None:
@@ -383,7 +384,7 @@ def print_system_inventory(inventory_list, details=False, skip_absent=False):
                         for detail in detail_list:
                             if item[detail] is not None:
                                 print(inventory_line_format_detail.format("", detail, item[detail]))
-        print("")
+        print()
 
 
 def write_system_inventory(inventory_list, file_name):
@@ -396,7 +397,7 @@ def write_system_inventory(inventory_list, file_name):
     """
 
     # Excel workbook to save data extracted and parsed
-    workbook = xlsxwriter.Workbook("./{}.xlsx".format(file_name))
+    workbook = xlsxwriter.Workbook(f"./{file_name}.xlsx")
 
     worksheet = workbook.add_worksheet("Device Inventory")
     cell_header_format = workbook.add_format({"bold": True, "bg_color": "yellow"})
@@ -407,7 +408,7 @@ def write_system_inventory(inventory_list, file_name):
 
     # Adds header to Excel file
     header = ["NAME", "DESCRIPTION", "MANUFACTURER", "MODEL", "SKU", "PART NUMBER", "SERIAL NUMBER", "ASSET TAG"]
-    for column_title in header:
+    for column, column_title in enumerate(header):
         worksheet.write(row, column, column_title, cell_header_format)
         column += 1
     row = 1

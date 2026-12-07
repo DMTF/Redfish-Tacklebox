@@ -14,11 +14,13 @@ Brief : This script uses the redfish_utilities module to manage certificates
 import argparse
 import datetime
 import logging
-import redfish
-import redfish_utilities
-import traceback
 import sys
+import traceback
+
+import redfish
 from redfish.messages import RedfishPasswordChangeRequiredError
+
+import redfish_utilities
 
 # Get the input arguments
 argget = argparse.ArgumentParser(description="A tool to manage certificates on a Redfish service")
@@ -149,19 +151,19 @@ try:
         )
         response = redfish_utilities.poll_task_monitor(redfish_obj, response)
         redfish_utilities.verify_response(response)
-        print("")
+        print()
         print(response.dict["CSRString"])
-        print("")
+        print()
         if args.out:
             with open(args.out, "w") as file:
                 file.write(response.dict["CSRString"])
     elif args.command == "install":
-        print("Installing {}...".format(args.certificate))
+        print(f"Installing {args.certificate}...")
         response = redfish_utilities.install_certificate(redfish_obj, args.destination, args.certificate, args.key)
         response = redfish_utilities.poll_task_monitor(redfish_obj, response)
         redfish_utilities.verify_response(response)
     elif args.command == "delete":
-        print("Deleting {}...".format(args.certificate))
+        print(f"Deleting {args.certificate}...")
         response = redfish_utilities.delete_certificate(redfish_obj, args.certificate)
         redfish_utilities.verify_response(response)
     else:
@@ -170,9 +172,9 @@ try:
             redfish_utilities.print_certificates(certificates, details=args.details)
         else:
             redfish_utilities.print_certificates(certificates)
-except Exception as e:
+except Exception as e:  # noqa: BLE001
     if args.debug:
-        logger.error("Caught exception:\n\n{}\n".format(traceback.format_exc()))
+        logger.error(f"Caught exception:\n\n{traceback.format_exc()}\n")
     exit_code = 1
     print(e)
 finally:

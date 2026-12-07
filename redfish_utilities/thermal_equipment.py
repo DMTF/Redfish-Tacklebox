@@ -12,10 +12,11 @@ Brief : This file contains the definitions and functionalities for interacting
         with the thermal equipment for a given Redfish service
 """
 
+from enum import Enum
+
+from . import exceptions
 from .collections import get_collection_ids
 from .messages import verify_response
-from . import exceptions
-from enum import Enum
 
 
 class thermal_equipment_types(Enum):
@@ -153,7 +154,7 @@ def print_thermal_equipment_summary(thermal_equipment_summary):
                         equipment["Health"] if equipment["Health"] else "",
                     )
                 )
-            print("")
+            print()
 
 
 def get_thermal_equipment(
@@ -204,7 +205,7 @@ def get_thermal_equipment(
         all_thermal_equipment = get_thermal_equipment_ids(context)
         if thermal_equipment_type.plural not in all_thermal_equipment:
             raise exceptions.RedfishNotImplemented(
-                "The service does not contain any {}".format(thermal_equipment_type.plural)
+                f"The service does not contain any {thermal_equipment_type.plural}"
             )
         avail_thermal_equipment = all_thermal_equipment[thermal_equipment_type.plural]
         if len(avail_thermal_equipment) == 1:
@@ -222,7 +223,7 @@ def get_thermal_equipment(
             all_equipment = get_thermal_equipment_ids(context)
             if thermal_equipment_type.plural not in all_equipment:
                 raise exceptions.RedfishNotImplemented(
-                    "The service does not contain any {}".format(thermal_equipment_type.plural)
+                    f"The service does not contain any {thermal_equipment_type.plural}"
                 )
             avail_equipment = all_equipment[thermal_equipment_type.plural]
         raise exceptions.RedfishNotImplemented(
@@ -297,7 +298,7 @@ def print_thermal_equipment(thermal_equipment):
     thermal_equipment_line_format = "  {}: {}"
     print("{} {} Info".format(thermal_equipment["Info"].dict["EquipmentType"], thermal_equipment["Info"].dict["Id"]))
 
-    print("")
+    print()
     thermal_equipment_properties = [
         "Status",
         "EquipmentType",
@@ -341,19 +342,18 @@ def print_thermal_equipment(thermal_equipment):
                         str(thermal_equipment["EnvironmentMetrics"].dict[property[0]]["Reading"]) + " " + property[2]
                     )
                 print(thermal_equipment_line_format.format(property[1], prop_val))
-    if thermal_equipment["LeakDetection"]:
-        if "LeakDetectorGroups" in thermal_equipment["LeakDetection"].dict:
-            for i, group in enumerate(thermal_equipment["LeakDetection"].dict["LeakDetectorGroups"]):
-                group_name = "Leak Detection Group {}".format(i)
-                if "GroupName" in group:
-                    group_name = group["GroupName"]
-                prop_val = group.get("Status", {}).get("Health", "OK")
-                if "HumidityPercent" in group:
-                    prop_val = prop_val + ", Humidity: {} %".format(
-                        str(group.get("HumidityPercent", {}).get("Reading", "---"))
-                    )
-                print(thermal_equipment_line_format.format(group_name, prop_val))
-    print("")
+    if thermal_equipment["LeakDetection"] and "LeakDetectorGroups" in thermal_equipment["LeakDetection"].dict:
+        for i, group in enumerate(thermal_equipment["LeakDetection"].dict["LeakDetectorGroups"]):
+            group_name = f"Leak Detection Group {i}"
+            if "GroupName" in group:
+                group_name = group["GroupName"]
+            prop_val = group.get("Status", {}).get("Health", "OK")
+            if "HumidityPercent" in group:
+                prop_val = prop_val + ", Humidity: {} %".format(
+                    str(group.get("HumidityPercent", {}).get("Reading", "---"))
+                )
+            print(thermal_equipment_line_format.format(group_name, prop_val))
+    print()
 
 
 def get_thermal_equipment_component(
@@ -448,7 +448,7 @@ def print_thermal_equipment_component(component):
     else:
         print("{} {} Info".format(component.dict["@odata.type"].split(".")[-1], component.dict["Id"]))
 
-    print("")
+    print()
     # Display the simple properties
     component_properties = [
         "Status",
@@ -484,7 +484,7 @@ def print_thermal_equipment_component(component):
             elif property == "Status":
                 prop_val = "State: {}, Health: {}".format(prop_val.get("State", "N/A"), prop_val.get("Health", "N/A"))
             elif property == "Coolant":
-                prop_val = prop_val = get_coolant_string(prop_val)
+                prop_val = get_coolant_string(prop_val)
             elif property == "FluidLevelStatus":
                 if "FluidLevelPercent" in component.dict:
                     prop_val = (
@@ -529,7 +529,7 @@ def print_thermal_equipment_component(component):
                 compound_val.append(measurement_point + " " + prop_val)
         if compound_val:
             print(component_line_format.format(property[0], ", ".join(compound_val)))
-    print("")
+    print()
 
 
 def print_thermal_equipment_component_summary(thermal_equipment, component_type, print_heading):
@@ -551,7 +551,7 @@ def print_thermal_equipment_component_summary(thermal_equipment, component_type,
                     component_type.plural,
                 )
             )
-            print("")
+            print()
         return
 
     if print_heading:
@@ -562,7 +562,7 @@ def print_thermal_equipment_component_summary(thermal_equipment, component_type,
                 component_type.plural,
             )
         )
-        print("")
+        print()
 
     if component_type == thermal_equipment_component_types.PUMP:
         component_line_format = "  {:16s} | {:12s} | {:12s} | {:12s} | {:12s}"
@@ -642,7 +642,7 @@ def print_thermal_equipment_component_summary(thermal_equipment, component_type,
                     item.dict["Id"], flow, supply_temp, supply_pressure, return_temp, return_pressure
                 )
             )
-    print("")
+    print()
 
 
 def print_thermal_equipment_leak_detector_summary(thermal_equipment, print_heading):
@@ -671,7 +671,7 @@ def print_thermal_equipment_leak_detector_summary(thermal_equipment, print_headi
                 thermal_equipment["Info"].dict["Id"],
             )
         )
-        print("")
+        print()
 
     detector_line_format = "  {:16s} | {:30s} | {:12s}"
 
@@ -679,7 +679,7 @@ def print_thermal_equipment_leak_detector_summary(thermal_equipment, print_headi
     grouped_detectors = []
     if "LeakDetectorGroups" in thermal_equipment["LeakDetection"].dict:
         for i, group in enumerate(thermal_equipment["LeakDetection"].dict["LeakDetectorGroups"]):
-            group_name = "Leak Detection Group {}".format(i)
+            group_name = f"Leak Detection Group {i}"
             if "GroupName" in group:
                 group_name = group["GroupName"]
             prop_val = group.get("Status", {}).get("Health", "OK")
@@ -687,7 +687,7 @@ def print_thermal_equipment_leak_detector_summary(thermal_equipment, print_headi
                 prop_val = prop_val + ", Humidity: {} %".format(
                     str(group.get("HumidityPercent", {}).get("Reading", "---"))
                 )
-            print("{}: {}".format(group_name, prop_val))
+            print(f"{group_name}: {prop_val}")
             print(detector_line_format.format("Detector Id", "Name", "State"))
             if "Detectors" in group:
                 for j, detector in enumerate(group["Detectors"]):
@@ -699,7 +699,7 @@ def print_thermal_equipment_leak_detector_summary(thermal_equipment, print_headi
                             detector_id, detector.get("DeviceName", ""), detector.get("DetectorState", "N/A")
                         )
                     )
-            print("")
+            print()
 
     # Find any detectors that do not belong to groups and print their info
     non_grouped_detectors = []
@@ -716,7 +716,7 @@ def print_thermal_equipment_leak_detector_summary(thermal_equipment, print_headi
                     detector.dict["Id"], detector.dict["Name"], detector.dict.get("DetectorState", "N/A")
                 )
             )
-        print("")
+        print()
 
 
 def get_coolant_string(coolant):

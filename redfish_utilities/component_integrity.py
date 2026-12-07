@@ -15,14 +15,18 @@ Brief : This file contains the definitions and functionalities for performing
 import base64
 import os
 
+from cryptography import x509
 from cryptography.hazmat.primitives import hashes, padding
 from cryptography.hazmat.primitives.asymmetric import ec, rsa, utils
-from cryptography import x509
 from OpenSSL import crypto
 
-from .collections import get_collection_ids, get_collection_member, get_collection_members
-from .messages import verify_response
 from . import exceptions
+from .collections import (
+    get_collection_ids,
+    get_collection_member,
+    get_collection_members,
+)
+from .messages import verify_response
 
 _component_integrity_uri_collection = "/redfish/v1/ComponentIntegrity"
 
@@ -112,7 +116,7 @@ def print_component_integrity_summary(component_integrity_summary):
 
     if len(component_integrity_summary) == 0:
         print("  No component integrity instances found")
-        print("")
+        print()
         return
 
     print(summary_line_title_format.format("Id", "Details"))
@@ -136,7 +140,7 @@ def print_component_integrity_summary(component_integrity_summary):
                 component_integrity["Health"] if component_integrity["Health"] else "Unknown",
             )
         )
-    print("")
+    print()
 
 
 def get_component_integrity_ids(context):
@@ -191,13 +195,13 @@ def get_signed_measurements(context, component_integrity_id, nonce=None, certifi
     # Locate the signed measurements action
     if "Actions" not in component_integrity:
         raise exceptions.RedfishNotImplemented(
-            "Component integrity '{}' does not support getting signed measurements".format(component_integrity_id)
+            f"Component integrity '{component_integrity_id}' does not support getting signed measurements"
         )
     if component_integrity["ComponentIntegrityType"] == "SPDM":
         # SPDM path
         if "#ComponentIntegrity.SPDMGetSignedMeasurements" not in component_integrity["Actions"]:
             raise exceptions.RedfishNotImplemented(
-                "Component integrity '{}' does not support getting signed measurements".format(component_integrity_id)
+                f"Component integrity '{component_integrity_id}' does not support getting signed measurements"
             )
         target_uri = component_integrity["Actions"]["#ComponentIntegrity.SPDMGetSignedMeasurements"]["target"]
         if nonce is None:
@@ -284,7 +288,7 @@ def print_signed_measurements(parsed_measurements):
         print("  SPDM Version: {}".format(parsed_measurements["Version"]))
         print("  Signing Algorithm: {}".format(parsed_measurements["SigningAlgorithm"]))
         print("  Hashing Algorithm: {}".format(parsed_measurements["HashingAlgorithm"]))
-        print("")
+        print()
         if parsed_measurements["VCA"] is not None:
             print("  Supported Versions: {}".format(", ".join(parsed_measurements["VCA"]["SupportedVersions"])))
             print(
@@ -299,7 +303,7 @@ def print_signed_measurements(parsed_measurements):
                     parsed_measurements["VCA"]["ResponderMaxMessageSize"],
                 )
             )
-            print("")
+            print()
         print("  Measurements:")
         for i, measurement in enumerate(parsed_measurements["Measurements"]):
             print(
@@ -308,7 +312,7 @@ def print_signed_measurements(parsed_measurements):
                 )
             )
             print("    Data: {}".format(measurement["Measurement"].hex()))
-        print("")
+        print()
     else:
         # Others (no support yet)
         raise NotImplementedError("Signed measurements for '{}' are not supported".format(parsed_measurements["Type"]))
@@ -354,7 +358,7 @@ def verify_signed_measurements(context, parsed_measurements):
                 cert_uri = parsed_measurements["ComponentIntegrity"]["SPDM"]["IdentityAuthentication"][
                     "ResponderAuthentication"
                 ]["ComponentCertificate"]["@odata.id"]
-            except Exception:
+            except Exception:   # noqa: BLE001
                 raise exceptions.RedfishNotImplemented("No device certificate found")
             resp = context.get(cert_uri)
             verify_response(resp)
@@ -376,19 +380,19 @@ def verify_signed_measurements(context, parsed_measurements):
                 cert_store.add_cert(cert)
                 store_context = crypto.X509StoreContext(cert_store, cert)
                 store_context.verify_certificate()
-            except Exception as e:
-                raise exceptions.RedfishInvalidResponseData("Failed to verify the certificate chain: {}".format(e))
+            except Exception as e:  # noqa: BLE001
+                raise exceptions.RedfishInvalidResponseData(f"Failed to verify the certificate chain: {e}")
 
         # Get the public key from the certificate
         try:
             public_key = x509.load_pem_x509_certificate(cert_chain_raw[0].encode("utf-8")).public_key()
-        except Exception:
+        except Exception:   # noqa: BLE001
             raise exceptions.RedfishInvalidResponseData("Failed to load the public key from the certificate")
 
         # Verify the signature
         try:
             hash_algorithm = _spdm_hash_algorithms[parsed_measurements["HashingAlgorithm"]]
-        except Exception:
+        except Exception:   # noqa: BLE001
             raise exceptions.RedfishInvalidResponseData(
                 "Unknown hash algorithm: {}".format(parsed_measurements["HashingAlgorithm"])
             )
@@ -422,7 +426,7 @@ def verify_signed_measurements(context, parsed_measurements):
                 # The cryptography module uses this for the following key types: Ed448, Ed25519, and ML-DSA
                 # SLH-DSA is currently not supported, but anticipating the same pattern will be used when it's added
                 public_key.verify(parsed_measurements["Signature"], full_measurement_log)
-        except Exception:
+        except Exception:   # noqa: BLE001
             raise exceptions.RedfishInvalidResponseData("Failed to verify the signature with the public key")
     else:
         # Others (no support yet)
@@ -450,8 +454,8 @@ def _parse_spdm_signed_measurements(version, signing_algorithm, raw_measurements
     # Decode the measurement data into raw bytes
     try:
         data = base64.b64decode(raw_measurements)
-    except Exception:
-        raise exceptions.RedfishInvalidResponseData("Invalid Base64 data: {}".format(raw_measurements))
+    except Exception:   # noqa: BLE001
+        raise exceptions.RedfishInvalidResponseData(f"Invalid Base64 data: {raw_measurements}")
 
     # Parse the SPDM version
     try:
@@ -459,8 +463,8 @@ def _parse_spdm_signed_measurements(version, signing_algorithm, raw_measurements
         major = int(version.split(".")[0])
         minor = int(version.split(".")[1])
         version_num = major * 100 + minor
-    except Exception:
-        raise exceptions.RedfishInvalidResponseData("Invalid SPDM version: {}".format(version))
+    except Exception:   # noqa: BLE001
+        raise exceptions.RedfishInvalidResponseData(f"Invalid SPDM version: {version}")
 
     offset = 0
     vca = None
@@ -472,14 +476,14 @@ def _parse_spdm_signed_measurements(version, signing_algorithm, raw_measurements
     # Separate the signature from the measurement data
     try:
         signature_len = _spdm_signature_sizes_bytes[signing_algorithm]
-    except Exception:
-        raise exceptions.RedfishInvalidResponseData("Unknown signing algorithm: {}".format(signing_algorithm))
+    except Exception:   # noqa: BLE001
+        raise exceptions.RedfishInvalidResponseData(f"Unknown signing algorithm: {signing_algorithm}")
     try:
         signature = data[-signature_len:]
         measurement_log = data[:-signature_len]
-    except Exception:
+    except Exception:   # noqa: BLE001
         raise exceptions.RedfishInvalidResponseData(
-            "Could not separate signature from measurement data: {}".format(raw_measurements)
+            f"Could not separate signature from measurement data: {raw_measurements}"
         )
 
     try:
@@ -501,8 +505,8 @@ def _parse_spdm_signed_measurements(version, signing_algorithm, raw_measurements
     except exceptions.RedfishInvalidResponseData:
         # Should already have a reasonable error message
         raise
-    except Exception as e:
-        raise exceptions.RedfishInvalidResponseData("Error parsing SPDM messages: {}".format(e))
+    except Exception as e:  # noqa: BLE001
+        raise exceptions.RedfishInvalidResponseData(f"Error parsing SPDM messages: {e}")
 
     # At least one measurement should have a signature
     if not signature_found:
@@ -510,8 +514,8 @@ def _parse_spdm_signed_measurements(version, signing_algorithm, raw_measurements
 
     # SPDM 1.2+ includes an "SPDM prefix" that needs to be included in the signature verification
     if version_num >= 102:
-        spdm_prefix_version = "dmtf-spdm-v{}.{}.*".format(major, minor).encode("utf-8")
-        spdm_prefix_context = "responder-measurements signing".encode("utf-8")
+        spdm_prefix_version = f"dmtf-spdm-v{major}.{minor}.*".encode()
+        spdm_prefix_context = b"responder-measurements signing"
         spdm_prefix = spdm_prefix_version + spdm_prefix_version + spdm_prefix_version + spdm_prefix_version
         while len(spdm_prefix) < (100 - len(spdm_prefix_context)):
             spdm_prefix += b"\x00"
@@ -538,28 +542,24 @@ def _spdm_parse_version_req_resp(data, offset, vca):
     # GET_VERSION request
     # Check the request code is correct
     if data[offset + 1] != 0x84:  # GET_VERSION
-        raise exceptions.RedfishInvalidResponseData("Invalid GET_VERSION request code: 0x{:02X}".format(data[offset + 1]))
+        raise exceptions.RedfishInvalidResponseData(f"Invalid GET_VERSION request code: 0x{data[offset + 1]:02X}")
     offset += 4
 
     # VERSION response
     # Check the response code is correct
     if data[offset + 1] != 0x04:  # VERSION
-        raise exceptions.RedfishInvalidResponseData("Invalid VERSION response code: 0x{:02X}".format(data[offset + 1]))
+        raise exceptions.RedfishInvalidResponseData(f"Invalid VERSION response code: 0x{data[offset + 1]:02X}")
     try:
         response_length = 6
         num_versions = data[offset + 5]
         response_length += 2 * num_versions
         # Extract the supported SPDM versions; ignore the "Alpha" version
         for i in range(num_versions):
-            version = "{}.{}.{}".format(
-                (data[offset + 7 + 2 * i] >> 4) & 0xF,
-                data[offset + 7 + 2 * i] & 0xF,
-                (data[offset + 6 + 2 * i] >> 4) & 0xF,
-            )
+            version = f"{(data[offset + 7 + 2 * i] >> 4) & 0xF}.{data[offset + 7 + 2 * i] & 0xF}.{(data[offset + 6 + 2 * i] >> 4) & 0xF}"
             vca["SupportedVersions"].append(version)
         offset += response_length
-    except Exception as e:
-        raise exceptions.RedfishInvalidResponseData("Failed to parse VERSION response: {}".format(e))
+    except Exception as e:  # noqa: BLE001
+        raise exceptions.RedfishInvalidResponseData(f"Failed to parse VERSION response: {e}")
 
     return offset
 
@@ -587,7 +587,7 @@ def _spdm_parse_capabilities_req_resp(data, offset, version_num, vca):
     # Check the request code is correct
     if data[offset + 1] != 0xE1:  # GET_CAPABILITIES
         raise exceptions.RedfishInvalidResponseData(
-            "Invalid GET_CAPABILITIES request code: 0x{:02X}".format(data[offset + 1])
+            f"Invalid GET_CAPABILITIES request code: 0x{data[offset + 1]:02X}"
         )
     try:
         if version_num == 100:
@@ -599,13 +599,13 @@ def _spdm_parse_capabilities_req_resp(data, offset, version_num, vca):
             vca["RequesterMaxTransferSize"] = int.from_bytes(data[offset + 12 : offset + 16], byteorder="little")
             vca["RequesterMaxMessageSize"] = int.from_bytes(data[offset + 16 : offset + 20], byteorder="little")
             offset += 20
-    except Exception as e:
-        raise exceptions.RedfishInvalidResponseData("Failed to parse GET_CAPABILITIES request: {}".format(e))
+    except Exception as e:  # noqa: BLE001
+        raise exceptions.RedfishInvalidResponseData(f"Failed to parse GET_CAPABILITIES request: {e}")
 
     # CAPABILITIES response
     # Check the response code is correct
     if data[offset + 1] != 0x61:  # CAPABILITIES
-        raise exceptions.RedfishInvalidResponseData("Invalid CAPABILITIES response code: 0x{:02X}".format(data[offset + 1]))
+        raise exceptions.RedfishInvalidResponseData(f"Invalid CAPABILITIES response code: 0x{data[offset + 1]:02X}")
     try:
         if version_num <= 101:
             offset += 12
@@ -614,13 +614,12 @@ def _spdm_parse_capabilities_req_resp(data, offset, version_num, vca):
             vca["ResponderMaxTransferSize"] = int.from_bytes(data[offset + 12 : offset + 16], byteorder="little")
             vca["ResponderMaxMessageSize"] = int.from_bytes(data[offset + 16 : offset + 20], byteorder="little")
             alg_length = 0
-            if version_num >= 103:
+            if version_num >= 103 and data[offset + 2] & 0x01:
                 # SPDM 1.3+ has an optional "supported algorithms" field
-                if data[offset + 2] & 0x01:
-                    alg_length = int.from_bytes(data[offset + 22 : offset + 24], byteorder="little")
+                alg_length = int.from_bytes(data[offset + 22 : offset + 24], byteorder="little")
             offset += 20 + alg_length
-    except Exception as e:
-        raise exceptions.RedfishInvalidResponseData("Failed to parse CAPABILITIES response: {}".format(e))
+    except Exception as e:  # noqa: BLE001
+        raise exceptions.RedfishInvalidResponseData(f"Failed to parse CAPABILITIES response: {e}")
 
     return offset
 
@@ -642,23 +641,23 @@ def _spdm_parse_algorithms_req_resp(data, offset, vca):
     # Check the request code is correct
     if data[offset + 1] != 0xE3:  # NEGOTIATE_ALGORITHMS
         raise exceptions.RedfishInvalidResponseData(
-            "Invalid NEGOTIATE_ALGORITHMS request code: 0x{:02X}".format(data[offset + 1])
+            f"Invalid NEGOTIATE_ALGORITHMS request code: 0x{data[offset + 1]:02X}"
         )
     try:
         alg_length = int.from_bytes(data[offset + 4 : offset + 6], byteorder="little")
         offset += alg_length
-    except Exception as e:
-        raise exceptions.RedfishInvalidResponseData("Failed to parse NEGOTIATE_ALGORITHMS request: {}".format(e))
+    except Exception as e:  # noqa: BLE001
+        raise exceptions.RedfishInvalidResponseData(f"Failed to parse NEGOTIATE_ALGORITHMS request: {e}")
 
     # ALGORITHMS response
     # Check the response code is correct
     if data[offset + 1] != 0x63:  # ALGORITHMS
-        raise exceptions.RedfishInvalidResponseData("Invalid ALGORITHMS response code: 0x{:02X}".format(data[offset + 1]))
+        raise exceptions.RedfishInvalidResponseData(f"Invalid ALGORITHMS response code: 0x{data[offset + 1]:02X}")
     try:
         alg_length = int.from_bytes(data[offset + 4 : offset + 6], byteorder="little")
         offset += alg_length
-    except Exception as e:
-        raise exceptions.RedfishInvalidResponseData("Failed to parse ALGORITHMS response: {}".format(e))
+    except Exception as e:  # noqa: BLE001
+        raise exceptions.RedfishInvalidResponseData(f"Failed to parse ALGORITHMS response: {e}")
 
     return offset
 
@@ -684,7 +683,7 @@ def _spdm_parse_measurement_req_resp(data, offset, version_num, signature_len, m
     # Check the request code is correct
     if data[offset + 1] != 0xE0:  # GET_MEASUREMENTS
         raise exceptions.RedfishInvalidResponseData(
-            "Invalid GET_MEASUREMENTS request code: 0x{:02X}".format(data[offset + 1])
+            f"Invalid GET_MEASUREMENTS request code: 0x{data[offset + 1]:02X}"
         )
     try:
         request_len = 4
@@ -701,13 +700,13 @@ def _spdm_parse_measurement_req_resp(data, offset, version_num, signature_len, m
                 # SPDM 1.1+ has a "slot ID param" field if a signature is requested
                 request_len += 1
         offset += request_len
-    except Exception as e:
-        raise exceptions.RedfishInvalidResponseData("Failed to parse GET_MEASUREMENTS request: {}".format(e))
+    except Exception as e:  # noqa: BLE001
+        raise exceptions.RedfishInvalidResponseData(f"Failed to parse GET_MEASUREMENTS request: {e}")
 
     # MEASUREMENTS response
     # Check the response code is correct
     if data[offset + 1] != 0x60:  # MEASUREMENTS
-        raise exceptions.RedfishInvalidResponseData("Invalid MEASUREMENTS response code: 0x{:02X}".format(data[offset + 1]))
+        raise exceptions.RedfishInvalidResponseData(f"Invalid MEASUREMENTS response code: 0x{data[offset + 1]:02X}")
     try:
         response_length = 42
         if version_num >= 103:
@@ -719,7 +718,7 @@ def _spdm_parse_measurement_req_resp(data, offset, version_num, signature_len, m
         response_length += record_length + opaque_len
         # Pull out the different measurement blocks
         measurement_block_off = offset + 8
-        for i in range(0, data[offset + 4]):
+        for i in range(data[offset + 4]):
             block_length = int.from_bytes(data[measurement_block_off + 2 : measurement_block_off + 4], byteorder="little")
             block_data = {
                 "Index": data[measurement_block_off],
@@ -733,7 +732,7 @@ def _spdm_parse_measurement_req_resp(data, offset, version_num, signature_len, m
         # If there's a signature, advance past it
         if signature_found:
             offset += signature_len
-    except Exception as e:
-        raise exceptions.RedfishInvalidResponseData("Failed to parse MEASUREMENTS response: {}".format(e))
+    except Exception as e:  # noqa: BLE001
+        raise exceptions.RedfishInvalidResponseData(f"Failed to parse MEASUREMENTS response: {e}")
 
     return offset, signature_found, request_nonce

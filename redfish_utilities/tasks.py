@@ -44,15 +44,15 @@ def poll_task_monitor(context, response, silent=False):
             try:
                 task_state = task_monitor.dict.get("TaskState", None)
                 task_percent = task_monitor.dict.get("PercentComplete", None)
-            except Exception:
+            except Exception:   # noqa: BLE001, S110
                 # 202 responses are allowed to not have a response body
                 pass
             if task_state is None:
                 task_state = "Running"
             if task_percent is None:
-                progress_str = "Task is {}\r".format(task_state)
+                progress_str = f"Task is {task_state}\r"
             else:
-                progress_str = "Task is {}: {}% complete\r".format(task_state, task_percent)
+                progress_str = f"Task is {task_state}: {task_percent}% complete\r"
             sys.stdout.write("\x1b[2K")
             sys.stdout.write(progress_str)
             sys.stdout.flush()

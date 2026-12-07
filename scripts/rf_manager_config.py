@@ -14,11 +14,13 @@ Brief : This script uses the redfish_utilities module to manage managers
 import argparse
 import datetime
 import logging
-import redfish
-import redfish_utilities
-import traceback
 import sys
+import traceback
+
+import redfish
 from redfish.messages import RedfishPasswordChangeRequiredError
+
+import redfish_utilities
 
 # Get the input arguments
 argget = argparse.ArgumentParser(description="A tool to manage managers in a service")
@@ -229,17 +231,17 @@ try:
             network_protocol_setting[args.protocol]["ProtocolEnabled"] = False
         if args.port:
             network_protocol_setting[args.protocol]["Port"] = args.port
-        print("Configuring {}...".format(args.protocol))
+        print(f"Configuring {args.protocol}...")
         redfish_utilities.set_manager_network_protocol(redfish_obj, args.manager, network_protocol_setting)
     elif args.command == "setserviceid":
-        print("Setting the identification to '{}'...".format(args.id))
+        print(f"Setting the identification to '{args.id}'...")
         redfish_utilities.set_manager(redfish_obj, args.manager, service_id=args.id)
     else:
         manager = redfish_utilities.get_manager(redfish_obj, args.manager)
         redfish_utilities.print_manager(manager)
-except Exception as e:
+except Exception as e:  # noqa: BLE001
     if args.debug:
-        logger.error("Caught exception:\n\n{}\n".format(traceback.format_exc()))
+        logger.error(f"Caught exception:\n\n{traceback.format_exc()}\n")
     exit_code = 1
     print(e)
 finally:

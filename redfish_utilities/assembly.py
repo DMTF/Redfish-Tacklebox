@@ -12,8 +12,8 @@ Brief : This file contains the definitions and functionalities for managing
         assemblies on a Redfish service
 """
 
-from .messages import verify_response
 from . import exceptions
+from .messages import verify_response
 
 
 def get_assembly(context, uri):
@@ -62,7 +62,7 @@ def print_assembly(assemblies, index=None):
     if index is not None:
         if index < 0 or index >= len(assemblies):
             raise IndexError(
-                "Assembly contains {} entries; index {} is not valid".format(len(assemblies), index)
+                f"Assembly contains {len(assemblies)} entries; index {index} is not valid"
             )
         assemblies = [assemblies[index]]
 
@@ -85,7 +85,7 @@ def print_assembly(assemblies, index=None):
         for property in assembly_properties:
             if property in assembly:
                 print(assembly_format.format("", property, assembly[property]))
-    print("")
+    print()
 
 
 def download_assembly(context, assemblies, filepath, index=None):
@@ -147,17 +147,17 @@ def _get_assembly_binary_data_uri(assemblies, index=None):
         index = 0
         if len(assemblies) != 1:
             raise IndexError(
-                "Assembly contains {} entries; an index needs to be specified".format(len(assemblies))
+                f"Assembly contains {len(assemblies)} entries; an index needs to be specified"
             )
     else:
         if index < 0 or index >= len(assemblies):
             raise IndexError(
-                "Assembly contains {} entries; index {} is not valid".format(len(assemblies), index)
+                f"Assembly contains {len(assemblies)} entries; index {index} is not valid"
             )
 
     # Get the binary data URI
     binary_data_uri = assemblies[index].get("BinaryDataURI")
     if binary_data_uri is None:
         # No binary data
-        raise exceptions.RedfishNotImplemented("Assembly index {} does not contain binary data".format(index))
+        raise exceptions.RedfishNotImplemented(f"Assembly index {index} does not contain binary data")
     return binary_data_uri

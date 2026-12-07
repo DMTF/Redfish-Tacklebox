@@ -12,11 +12,10 @@ Brief : This file contains the definitions and functionalities for managing
         accounts on a Redfish service
 """
 
-from .collections import get_collection_ids, get_collection_member, get_collection_members
+from . import config, exceptions
+from .collections import get_collection_members
 from .messages import verify_response
 from .tasks import poll_task_monitor
-from . import config
-from . import exceptions
 
 _accounts_uri_collection = "/redfish/v1/AccountService/Accounts"
 
@@ -63,14 +62,14 @@ def print_users(user_list):
 
     if len(user_list) == 0:
         print("  No users found")
-        print("")
+        print()
         return
 
     user_line_format = "  {:20s} | {:20s} | {:10s} | {:10s}"
     print(user_line_format.format("Name", "Role", "Locked", "Enabled"))
     for user in user_list:
         print(user_line_format.format(user["UserName"], user["RoleId"], str(user["Locked"]), str(user["Enabled"])))
-    print("")
+    print()
 
 
 def add_user(context, user_name, password, role):
@@ -93,7 +92,6 @@ def add_user(context, user_name, password, role):
     if response.status == 405:
         # Some implementations allocate slots for users and don't allow adding in the proper sense
         # Find an empty slot to use
-        account_added = False
         account_col = get_collection_members(context, _accounts_uri_collection)
         for account in account_col:
             if account["UserName"] == "" and not account.get("Enabled", True):
@@ -103,7 +101,6 @@ def add_user(context, user_name, password, role):
                 )
                 if response.status < 400:
                     # These implementations also might restrict which slots to modify...
-                    account_added = True
                     break
     if config.__auto_task_handling__:
         response = poll_task_monitor(context, response, silent=True)
@@ -124,7 +121,7 @@ def delete_user(context, user_name):
     """
 
     # Find the user to delete
-    user_uri, user_info = _get_user(context, user_name)
+    user_uri, _ = _get_user(context, user_name)
 
     # Delete the user
     response = context.delete(user_uri)

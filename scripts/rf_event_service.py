@@ -15,11 +15,13 @@ import argparse
 import base64
 import datetime
 import logging
-import redfish
-import redfish_utilities
-import traceback
 import sys
+import traceback
+
+import redfish
 from redfish.messages import RedfishPasswordChangeRequiredError
+
+import redfish_utilities
 
 # Get the input arguments
 argget = argparse.ArgumentParser(description="A tool to manage the event service on a Redfish service")
@@ -113,7 +115,7 @@ try:
 
                     http_headers.append({header_name: header_value})
                 else:
-                    print("Warning: Invalid header format '{}', expected 'HeaderName:HeaderValue'".format(header_str))
+                    print(f"Warning: Invalid header format '{header_str}', expected 'HeaderName:HeaderValue'")
 
         response = redfish_utilities.create_event_subscription(
             redfish_obj,
@@ -128,16 +130,16 @@ try:
         )
         print("Created subscription '{}'".format(response.getheader("Location")))
     elif args.command == "unsubscribe":
-        print("Deleting subscription '{}'".format(args.id))
+        print(f"Deleting subscription '{args.id}'")
         redfish_utilities.delete_event_subscription(redfish_obj, args.id)
     else:
         event_service = redfish_utilities.get_event_service(redfish_obj)
         redfish_utilities.print_event_service(event_service)
         event_subscriptions = redfish_utilities.get_event_subscriptions(redfish_obj)
         redfish_utilities.print_event_subscriptions(event_subscriptions)
-except Exception as e:
+except Exception as e:  # noqa: BLE001
     if args.debug:
-        logger.error("Caught exception:\n\n{}\n".format(traceback.format_exc()))
+        logger.error(f"Caught exception:\n\n{traceback.format_exc()}\n")
     exit_code = 1
     print(e)
 finally:

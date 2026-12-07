@@ -12,8 +12,9 @@ Brief : This file contains the definitions and functionalities for scanning a
         Redfish service's Power and Thermal properties for sensor readings
 """
 
-from .collections import get_collection_ids, get_collection_member, get_collection_members
+from .collections import get_collection_members
 from .messages import verify_response
+
 
 def get_sensors(context, use_id=False):
     """
@@ -57,7 +58,7 @@ def get_sensors(context, use_id=False):
             if "EnvironmentMetrics" in chassis:
                 environment = context.get(chassis["EnvironmentMetrics"]["@odata.id"])
                 #verify_response(environment)
-                for field in environment.dict.keys():
+                for field in environment.dict:
                     get_excerpt_status(chassis_instance["ChassisName"], field, environment.dict, chassis_instance["Readings"])
 
             # Get readings from the PowerSubsystem resource if available
@@ -78,7 +79,7 @@ def get_sensors(context, use_id=False):
                         if "Metrics" in power_supply:
                             metrics = context.get(power_supply["Metrics"]["@odata.id"])
                             verify_response(metrics)
-                            for field in metrics.dict.keys():
+                            for field in metrics.dict:
                                 get_excerpt_status(power_supply_name, field, metrics.dict, chassis_instance["Readings"])
 
                 # Add information for each battery reported
@@ -89,12 +90,12 @@ def get_sensors(context, use_id=False):
                         if use_id is False and "Name" in battery:
                             battery_name = battery["Name"]
                         get_discrete_status(battery_name + " State", battery, chassis_instance["Readings"])
-                        for field in battery.keys():
+                        for field in battery:
                             get_excerpt_status(battery_name, field, battery, chassis_instance["Readings"])
                         if "Metrics" in battery:
                             metrics = context.get(battery["Metrics"]["@odata.id"])
                             verify_response(metrics)
-                            for field in metrics.dict.keys():
+                            for field in metrics.dict:
                                 get_excerpt_status(battery_name, field, metrics.dict, chassis_instance["Readings"])
 
                 # Add information for each of the redundancy groups reported
@@ -126,7 +127,7 @@ def get_sensors(context, use_id=False):
                         if use_id is False and "Name" in fan:
                             fan_name = fan["Name"]
                         get_discrete_status(fan_name + " State", fan, chassis_instance["Readings"])
-                        for field in fan.keys():
+                        for field in fan:
                             get_excerpt_status(fan_name, field, fan, chassis_instance["Readings"])
 
                 # Add information for each of the redundancy groups reported
@@ -317,7 +318,7 @@ def get_analog_status_small(name, field, units, object, readings):
         return
 
     reading = {
-        "Name": "{} {}".format(name, field),
+        "Name": f"{name} {field}",
         "Reading": object[field],
         "Units": units,
         "State": None,
@@ -361,7 +362,7 @@ def get_excerpt_status(name, field, object, readings):
         units = "Cel"
     elif field.endswith("Percent"):
         units = "%"
-    elif field.endswith("Voltage") or field.endswith("Voltages"):
+    elif field.endswith(("Voltage", "Voltages")):
         units = "V"
     elif field.endswith("CurrentAmps"):
         units = "A"
@@ -376,7 +377,7 @@ def get_excerpt_status(name, field, object, readings):
                 return
             if "DataSourceUri" not in item:
                 reading = {
-                    "Name": "{} {} {}".format(name, field, i),
+                    "Name": f"{name} {field} {i}",
                     "Reading": item.get("Reading", None),
                     "Units": units,
                     "State": None,
@@ -390,23 +391,22 @@ def get_excerpt_status(name, field, object, readings):
                     "PhysicalContext": None,
                 }
                 readings.append(reading)
-    elif isinstance(object[field], dict):
-        if "DataSourceUri" not in object[field]:
-            reading = {
-                "Name": "{} {}".format(name, field),
-                "Reading": object[field].get("Reading", None),
-                "Units": units,
-                "State": None,
-                "Health": None,
-                "LowerFatal": None,
-                "LowerCritical": None,
-                "LowerCaution": None,
-                "UpperCaution": None,
-                "UpperCritical": None,
-                "UpperFatal": None,
-                "PhysicalContext": None,
-            }
-            readings.append(reading)
+    elif isinstance(object[field], dict) and "DataSourceUri" not in object[field]:
+        reading = {
+            "Name": f"{name} {field}",
+            "Reading": object[field].get("Reading", None),
+            "Units": units,
+            "State": None,
+            "Health": None,
+            "LowerFatal": None,
+            "LowerCritical": None,
+            "LowerCaution": None,
+            "UpperCaution": None,
+            "UpperCritical": None,
+            "UpperFatal": None,
+            "PhysicalContext": None,
+        }
+        readings.append(reading)
 
 
 def get_sensor_status(sensor, readings, use_id=False):
@@ -518,7 +518,7 @@ def print_sensors(sensor_list):
                     if reading[item] is None:
                         reading_pr[item] = "N/A"
                     elif isinstance(reading[item], float):
-                        reading_pr[item] = "{:.2f}".format(reading[item])
+                        reading_pr[item] = f"{reading[item]:.2f}"
                     else:
                         reading_pr[item] = str(reading[item])
 
@@ -537,4 +537,4 @@ def print_sensors(sensor_list):
                     reading_pr["PhysicalContext"],
                 )
             )
-        print("")
+        print()

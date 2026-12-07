@@ -14,11 +14,13 @@ Brief : This script uses the redfish_utilities module to manage user accounts
 import argparse
 import datetime
 import logging
-import redfish
-import redfish_utilities
-import traceback
 import sys
+import traceback
+
+import redfish
 from redfish.messages import RedfishPasswordChangeRequiredError
+
+import redfish_utilities
 
 # Get the input arguments
 argget = argparse.ArgumentParser(description="A tool to manage user accounts on a Redfish service")
@@ -82,13 +84,13 @@ except RedfishPasswordChangeRequiredError as e:
             # Allow the request to go through directly, and log out
             exit_code = 0
             try:
-                print("Changing password of user '{}'".format(args.setpassword[0]))
+                print(f"Changing password of user '{args.setpassword[0]}'")
                 redfish_utilities.modify_user(
                     redfish_obj, args.setpassword[0], new_password=args.setpassword[1], user_uri=user_uri
                 )
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001
                 if args.debug:
-                    logger.error("Caught exception:\n\n{}\n".format(traceback.format_exc()))
+                    logger.error(f"Caught exception:\n\n{traceback.format_exc()}\n")
                 exit_code = 1
                 print(e)
             finally:
@@ -107,43 +109,43 @@ exit_code = 0
 try:
     print_accounts = True
     if args.add is not None:
-        print("Adding new user '{}'".format(args.add[0]))
+        print(f"Adding new user '{args.add[0]}'")
         redfish_utilities.add_user(redfish_obj, args.add[0], args.add[1], args.add[2])
         print_accounts = False
     if args.delete is not None:
-        print("Deleting user '{}'".format(args.delete))
+        print(f"Deleting user '{args.delete}'")
         redfish_utilities.delete_user(redfish_obj, args.delete)
         print_accounts = False
     if args.setname is not None:
-        print("Changing name of user '{}' to '{}'".format(args.setname[0], args.setname[1]))
+        print(f"Changing name of user '{args.setname[0]}' to '{args.setname[1]}'")
         redfish_utilities.modify_user(redfish_obj, args.setname[0], new_name=args.setname[1])
         print_accounts = False
     if args.setpassword is not None:
-        print("Changing password of user '{}'".format(args.setpassword[0]))
+        print(f"Changing password of user '{args.setpassword[0]}'")
         redfish_utilities.modify_user(redfish_obj, args.setpassword[0], new_password=args.setpassword[1])
         print_accounts = False
     if args.setrole is not None:
-        print("Changing role of user '{}' to '{}'".format(args.setrole[0], args.setrole[1]))
+        print(f"Changing role of user '{args.setrole[0]}' to '{args.setrole[1]}'")
         redfish_utilities.modify_user(redfish_obj, args.setrole[0], new_role=args.setrole[1])
         print_accounts = False
     if args.enable is not None:
-        print("Enabling user '{}'".format(args.enable))
+        print(f"Enabling user '{args.enable}'")
         redfish_utilities.modify_user(redfish_obj, args.enable, new_enabled=True)
         print_accounts = False
     if args.disable is not None:
-        print("Disabling user '{}'".format(args.disable))
+        print(f"Disabling user '{args.disable}'")
         redfish_utilities.modify_user(redfish_obj, args.disable, new_enabled=False)
         print_accounts = False
     if args.unlock is not None:
-        print("Unlocking user '{}'".format(args.unlock))
+        print(f"Unlocking user '{args.unlock}'")
         redfish_utilities.modify_user(redfish_obj, args.unlock, new_locked=False)
         print_accounts = False
     if print_accounts:
         user_list = redfish_utilities.get_users(redfish_obj)
         redfish_utilities.print_users(user_list)
-except Exception as e:
+except Exception as e:  # noqa: BLE001
     if args.debug:
-        logger.error("Caught exception:\n\n{}\n".format(traceback.format_exc()))
+        logger.error(f"Caught exception:\n\n{traceback.format_exc()}\n")
     exit_code = 1
     print(e)
 finally:

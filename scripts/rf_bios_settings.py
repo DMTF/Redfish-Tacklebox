@@ -14,11 +14,13 @@ Brief : This script uses the redfish_utilities module to manager BIOS settings o
 import argparse
 import datetime
 import logging
-import redfish
-import redfish_utilities
-import traceback
 import sys
+import traceback
+
+import redfish
 from redfish.messages import RedfishPasswordChangeRequiredError
+
+import redfish_utilities
 
 # Get the input arguments
 argget = argparse.ArgumentParser(description="A tool to manager BIOS settings for a system")
@@ -94,19 +96,19 @@ try:
                         # Integer or float; go by the user input to determine how to convert since the current value may be truncated
                         try:
                             new_value = int(new_value)
-                        except Exception:
+                        except Exception:   # noqa: BLE001
                             new_value = float(new_value)
 
                 # Set the specified attribute to the new value
                 new_settings[attribute[0]] = new_value
-                print("Setting {} to {}...".format(attribute[0], attribute[1]))
+                print(f"Setting {attribute[0]} to {attribute[1]}...")
             redfish_utilities.set_system_bios(redfish_obj, new_settings, args.system)
         else:
             # Print the BIOS settings
             redfish_utilities.print_system_bios(current_settings, future_settings)
-except Exception as e:
+except Exception as e:  # noqa: BLE001
     if args.debug:
-        logger.error("Caught exception:\n\n{}\n".format(traceback.format_exc()))
+        logger.error(f"Caught exception:\n\n{traceback.format_exc()}\n")
     exit_code = 1
     print(e)
 finally:

@@ -16,7 +16,6 @@ class RedfishNotImplemented(Exception):
     Raised when the requested function/feature is not implemented by the service
     """
 
-    pass
 
 
 class RedfishInvalidResponseData(Exception):
@@ -24,7 +23,6 @@ class RedfishInvalidResponseData(Exception):
     Raised when the response data is invalid/unexpected
     """
 
-    pass
 
 
 class RedfishCollectionMemberNotFoundError(Exception):
@@ -32,4 +30,3 @@ class RedfishCollectionMemberNotFoundError(Exception):
     Raised when the specified member is not found (HTTP Status = 404)
     """
 
-    pass

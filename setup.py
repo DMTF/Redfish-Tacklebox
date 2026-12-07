@@ -3,21 +3,22 @@
 # Copyright 2019-2026 DMTF. All rights reserved.
 # License: BSD 3-Clause License. For full text see link: https://github.com/DMTF/Redfish-Tacklebox/blob/main/LICENSE.md
 
-from setuptools import setup
-from setuptools import Command as _Command
-from codecs import open
 import os
+from codecs import open
+
+from setuptools import Command as _Command
+from setuptools import setup
 
 
 class Pyinstaller(_Command):
     description: "Pyinstaller"
-    user_options = []
 
     def __init__(self, dist, **kw):
         super().__init__(dist, **kw)
         self.flags = ""
         self.scripts = []
         self.packages = []
+        self.user_options = []
         if not os.path.exists("./dist"):
             os.mkdir("dist")
         if not os.path.exists("./spec"):
@@ -33,11 +34,11 @@ class Pyinstaller(_Command):
         self.scripts = self.distribution.scripts
         self.packages = self.distribution.packages
         for package in self.packages:
-            self.flags = "{} --collect-all {}".format(self.flags, package)
+            self.flags = f"{self.flags} --collect-all {package}"
 
     def pyinstaller(self, target):
-        if os.system("pyinstaller --onefile {} {}".format(target, self.flags)):
-            raise Exception("PyInstaller failed!")
+        if os.system(f"pyinstaller --onefile {target} {self.flags}"):
+            raise OSError("PyInstaller failed!")
 
     def run(self):
         for scripts in self.scripts:

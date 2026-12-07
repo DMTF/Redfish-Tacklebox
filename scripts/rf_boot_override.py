@@ -15,11 +15,13 @@ Brief : This script uses the redfish_utilities module to manage a one time boot
 import argparse
 import datetime
 import logging
-import redfish
-import redfish_utilities
-import traceback
 import sys
+import traceback
+
+import redfish
 from redfish.messages import RedfishPasswordChangeRequiredError
+
+import redfish_utilities
 
 # Get the input arguments
 argget = argparse.ArgumentParser(description="A tool to perform a one time boot override of a system")
@@ -100,7 +102,7 @@ try:
             print("Disabling one time boot...")
             boot_enable = "Disabled"
         else:
-            print("Setting a one time boot for {}...".format(args.target))
+            print(f"Setting a one time boot for {args.target}...")
         redfish_utilities.set_system_boot(
             redfish_obj, args.system, args.target, boot_enable, args.mode, uefi_target, boot_next
         )
@@ -111,9 +113,9 @@ try:
             response = redfish_utilities.system_reset(redfish_obj, args.system)
             response = redfish_utilities.poll_task_monitor(redfish_obj, response)
             redfish_utilities.verify_response(response)
-except Exception as e:
+except Exception as e:  # noqa: BLE001
     if args.debug:
-        logger.error("Caught exception:\n\n{}\n".format(traceback.format_exc()))
+        logger.error(f"Caught exception:\n\n{traceback.format_exc()}\n")
     exit_code = 1
     print(e)
 finally:

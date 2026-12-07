@@ -13,11 +13,14 @@ Brief : This file contains the definitions and functionalities for interacting
 """
 
 import sys
-from .collections import get_collection_ids, get_collection_member, get_collection_members
-from .messages import verify_response
-from .resets import reset_types
-from .resets import reset_to_defaults_types
+
 from . import exceptions
+from .collections import (
+    get_collection_ids,
+    get_collection_member,
+)
+from .messages import verify_response
+from .resets import reset_to_defaults_types, reset_types
 
 _managers_uri_collection = "/redfish/v1/Managers"
 
@@ -118,7 +121,7 @@ def print_manager(manager):
             elif property == "Status":
                 prop_val = "State: {}, Health: {}".format(prop_val.get("State", "N/A"), prop_val.get("Health", "N/A"))
             print(manager_line_format.format(property, prop_val))
-    print("")
+    print()
 
 
 def get_manager_reset_info(context, manager_id=None, manager=None):
@@ -187,9 +190,8 @@ def manager_reset(context, manager_id=None, reset_type=None):
 
     # Check that the values themselves are supported by the schema
     reset_type_values = reset_types
-    if reset_type is not None:
-        if reset_type not in reset_type_values:
-            raise exceptions.RedfishNotImplemented("{} is not an allowable reset type ({})".format(reset_type, ", ".join(reset_type_values)))
+    if reset_type is not None and reset_type not in reset_type_values:
+        raise exceptions.RedfishNotImplemented("{} is not an allowable reset type ({})".format(reset_type, ", ".join(reset_type_values)))
 
     # Locate the reset action
     reset_uri, reset_parameters = get_manager_reset_info(context, manager_id)
@@ -213,7 +215,7 @@ def manager_reset(context, manager_id=None, reset_type=None):
     response = context.post(reset_uri, body=payload)
     try:
         verify_response(response)
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         additional_message = ""
         if response.status == 400:
             # Append the list of valid reset types to 400 Bad Request responses
@@ -291,11 +293,10 @@ def manager_reset_to_defaults(context, manager_id=None, reset_type=None):
 
     # Check that the values themselves are supported by the schema
     reset_to_default_type_values = reset_to_defaults_types
-    if reset_type is not None:
-        if reset_type not in reset_to_default_type_values:
-            raise exceptions.RedfishNotImplemented(
-                "{} is not an allowable reset type ({})".format(reset_type, ", ".join(reset_to_default_type_values))
-            )
+    if reset_type is not None and reset_type not in reset_to_default_type_values:
+        raise exceptions.RedfishNotImplemented(
+            "{} is not an allowable reset type ({})".format(reset_type, ", ".join(reset_to_default_type_values))
+        )
 
     # Locate the reset action
     reset_uri, reset_parameters = get_manager_reset_to_defaults_info(context, manager_id)
@@ -319,7 +320,7 @@ def manager_reset_to_defaults(context, manager_id=None, reset_type=None):
     response = context.post(reset_uri, body=payload)
     try:
         verify_response(response)
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         additional_message = ""
         if response.status == 400:
             # Append the list of valid reset types to 400 Bad Request responses
@@ -426,12 +427,11 @@ def print_manager_network_protocol(network_protocol):
                         )
                     )
                 other_str = ", ".join(other_str)
-            if property == "NTP":
+            if property == "NTP" and "NTPServers" in network_protocol[property]:
                 # For NTP, extract the servers; need to skip "empty" slots potentially
-                if "NTPServers" in network_protocol[property]:
-                    other_str = "NTP Servers: " + ", ".join(
-                        [i for i in network_protocol[property]["NTPServers"] if i is not None]
-                    )
+                other_str = "NTP Servers: " + ", ".join(
+                    [i for i in network_protocol[property]["NTPServers"] if i is not None]
+                )
             print(
                 network_protocol_line_format.format(
                     property,
@@ -440,7 +440,7 @@ def print_manager_network_protocol(network_protocol):
                     other_str,
                 )
             )
-    print("")
+    print()
 
 
 def get_manager_ethernet_interface_ids(context, manager_id=None):
@@ -590,14 +590,14 @@ def print_manager_ethernet_interface(interface):
             elif property == "Status":
                 prop_val = "State: {}, Health: {}".format(prop_val.get("State", "N/A"), prop_val.get("Health", "N/A"))
             print(interface_line_format.format(property, prop_val))
-    print("")
+    print()
 
     if "VLAN" in interface:
         print("  VLAN Info")
         print("    Enabled: {}".format(interface["VLAN"].get("VLANEnable", False)))
         print("    ID: {}".format(interface["VLAN"].get("VLANId", "N/A")))
         print("    Priority: {}".format(interface["VLAN"].get("VLANPriority", "N/A")))
-        print("")
+        print()
 
     print("  IPv4 Info")
     if "DHCPv4" in interface:
@@ -637,7 +637,7 @@ def print_manager_ethernet_interface(interface):
                 )
             else:
                 print("      {}: {}".format(address["Address"], address["SubnetMask"]))
-    print("")
+    print()
 
     print("  IPv6 Info")
     if "DHCPv6" in interface:
@@ -680,4 +680,4 @@ def print_manager_ethernet_interface(interface):
                         policy.get("Prefix", "N/A"), policy.get("Precedence", "N/A"), policy.get("Label", "N/A")
                     )
                 )
-    print("")
+    print()

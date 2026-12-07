@@ -12,8 +12,8 @@ Brief : This file contains the definitions and functionalities for managing
         certificates on a Redfish service
 """
 
-from .messages import verify_response
 from . import exceptions
+from .messages import verify_response
 
 
 def get_all_certificates(context):
@@ -71,7 +71,7 @@ def print_certificates(certificate_list, details=False):
 
     if len(certificate_list) == 0:
         print("No certificates found")
-        print("")
+        print()
         return
 
     # Go through each certificate
@@ -97,7 +97,7 @@ def print_certificates(certificate_list, details=False):
                 print("  Fingerprint Hash Algorithm: {}".format(certificate["FingerprintHashAlgorithm"]))
             if certificate["SignatureAlgorithm"] is not None:
                 print("  Signature Algorithm: {}".format(certificate["SignatureAlgorithm"]))
-        print("")
+        print()
 
 
 def get_generate_csr_info(context):
@@ -170,7 +170,7 @@ def generate_csr(
     """
 
     # Locate the GenerateCSR action
-    generate_csr_uri, generate_csr_parameters = get_generate_csr_info(context)
+    generate_csr_uri, _ = get_generate_csr_info(context)
 
     # Build the payload
     payload = {
@@ -324,7 +324,7 @@ def _build_identifier_string(identifier):
     }
 
     strings = []
-    for map in field_map:
-        if map in identifier and identifier[map] is not None:
-            strings.append("{}={}".format(field_map[map], identifier[map]))
+    for field, value in field_map.items():
+        if field in identifier and identifier[field] is not None:
+            strings.append(f"{value}={identifier[field]}")
     return ", ".join(strings)

@@ -12,13 +12,14 @@ Brief : This file contains the definitions and functionalities for interacting
         with the UpdateService for a given Redfish service
 """
 
+import errno
 import json
 import os
-import errno
+from enum import Enum
+
+from . import exceptions
 from .collections import get_collection_members
 from .messages import verify_response
-from . import exceptions
-from enum import Enum
 
 
 class operation_apply_times(Enum):
@@ -108,7 +109,7 @@ def simple_update(context, image_uri, protocol=None, targets=None, username=None
     """
 
     # Get the SimpleUpdate info
-    uri, params = get_simple_update_info(context)
+    uri, _ = get_simple_update_info(context)
 
     # Build the request body
     body = {"ImageURI": image_uri}
@@ -194,20 +195,23 @@ def multipart_push_update(context, image_path, targets=None, timeout=None, apply
         update_parameters["Targets"] = targets
     if apply_time is not None:
         update_parameters["@Redfish.OperationApplyTime"] = apply_time.value
-    body = {
-        "UpdateParameters": (None, json.dumps(update_parameters), "application/json"),
-        "UpdateFile": (image_path.split(os.path.sep)[-1], open(image_path, "rb"), "application/octet-stream"),
-    }
+    with open(image_path, "rb") as image_file:
+        body = {
+            "UpdateParameters": (None, json.dumps(update_parameters), "application/json"),
+            "UpdateFile": (image_path.split(os.path.sep)[-1], image_file, "application/octet-stream"),
+        }
 
-    response = context.post(
-        update_service["MultipartHttpPushUri"],
-        body=body,
-        headers={"Content-Type": "multipart/form-data"},
-        timeout=timeout,
-        max_retry=3,
-    )
-    verify_response(response)
-    return response
+        response = context.post(
+            update_service["MultipartHttpPushUri"],
+            body=body,
+            headers={"Content-Type": "multipart/form-data"},
+            timeout=timeout,
+            max_retry=3,
+        )
+        verify_response(response)
+        return response
+    # Should not happen; an exception would occur if the "open" fails
+    return None
 
 
 def get_firmware_inventory(context):
@@ -259,7 +263,7 @@ def print_software_inventory(software_list, details=False, use_id=False):
                     print(software_details_line_format.format("", detail, software[detail]))
         else:
             print(software_line_format.format(name, version))
-    print("")
+    print()
 
 
 def get_update_service(context):

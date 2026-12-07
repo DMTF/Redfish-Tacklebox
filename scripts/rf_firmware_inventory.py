@@ -14,11 +14,13 @@ Brief : This script uses the redfish_utilities module to manage firmware invento
 import argparse
 import datetime
 import logging
-import redfish
-import redfish_utilities
-import traceback
 import sys
+import traceback
+
+import redfish
 from redfish.messages import RedfishPasswordChangeRequiredError
+
+import redfish_utilities
 
 # Get the input arguments
 argget = argparse.ArgumentParser(description="A tool to collect firmware inventory from a Redfish service")
@@ -55,9 +57,9 @@ exit_code = 0
 try:
     firmware_inventory = redfish_utilities.get_firmware_inventory(redfish_obj)
     redfish_utilities.print_software_inventory(firmware_inventory, details=args.details, use_id=args.id)
-except Exception as e:
+except Exception as e:  # noqa: BLE001
     if args.debug:
-        logger.error("Caught exception:\n\n{}\n".format(traceback.format_exc()))
+        logger.error(f"Caught exception:\n\n{traceback.format_exc()}\n")
     exit_code = 1
     print(e)
 finally:

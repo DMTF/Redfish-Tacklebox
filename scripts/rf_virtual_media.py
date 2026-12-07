@@ -14,11 +14,13 @@ Brief : This script uses the redfish_utilities module to manage virtual media
 import argparse
 import datetime
 import logging
-import redfish
-import redfish_utilities
-import traceback
 import sys
+import traceback
+
+import redfish
 from redfish.messages import RedfishPasswordChangeRequiredError
+
+import redfish_utilities
 
 # Get the input arguments
 argget = argparse.ArgumentParser(description="A tool to manage virtual media of a system")
@@ -77,19 +79,19 @@ except Exception:
 exit_code = 0
 try:
     if args.command == "insert":
-        print("Inserting '{}'".format(args.image))
+        print(f"Inserting '{args.image}'")
         redfish_utilities.insert_virtual_media(
             redfish_obj, args.image, args.system, args.id, args.mediatypes, args.notinserted, args.writable
         )
     elif args.command == "eject":
-        print("Ejecting '{}'".format(args.id))
+        print(f"Ejecting '{args.id}'")
         redfish_utilities.eject_virtual_media(redfish_obj, args.id, args.system)
     else:
         virtual_media = redfish_utilities.get_virtual_media(redfish_obj, args.system)
         redfish_utilities.print_virtual_media(virtual_media)
-except Exception as e:
+except Exception as e:  # noqa: BLE001
     if args.debug:
-        logger.error("Caught exception:\n\n{}\n".format(traceback.format_exc()))
+        logger.error(f"Caught exception:\n\n{traceback.format_exc()}\n")
     exit_code = 1
     print(e)
 finally:

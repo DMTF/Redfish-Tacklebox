@@ -14,9 +14,13 @@ Brief : This file contains the definitions and functionalities for managing
 
 import base64
 import os
-from .collections import get_collection_ids, get_collection_member, get_collection_members
-from .messages import verify_response
+
 from . import exceptions
+from .collections import (
+    get_collection_member,
+    get_collection_members,
+)
+from .messages import verify_response
 
 _licenses_uri_collection = "/redfish/v1/LicenseService/Licenses"
 
@@ -45,7 +49,7 @@ def print_licenses(license_list, details=False):
 
     if len(license_list) == 0:
         print("  No licenses found")
-        print("")
+        print()
         return
 
     license_format = "  {:30s} | {}"
@@ -93,7 +97,7 @@ def print_licenses(license_list, details=False):
                 if detail in license:
                     print(license_format_detail.format("", detail, license[detail]))
 
-    print("")
+    print()
 
 
 def install_license(context, license_path):

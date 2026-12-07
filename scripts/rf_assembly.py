@@ -14,11 +14,13 @@ Brief : This script uses the redfish_utilities module to manage assemblies
 import argparse
 import datetime
 import logging
-import redfish
-import redfish_utilities
-import traceback
 import sys
+import traceback
+
+import redfish
 from redfish.messages import RedfishPasswordChangeRequiredError
+
+import redfish_utilities
 
 # Get the input arguments
 argget = argparse.ArgumentParser(description="A tool to manage assemblies on a Redfish service")
@@ -67,16 +69,16 @@ exit_code = 0
 try:
     assembly_info = redfish_utilities.get_assembly(redfish_obj, args.assembly)
     if args.command == "download":
-        print("Saving data to '{}'...".format(args.file))
+        print(f"Saving data to '{args.file}'...")
         redfish_utilities.download_assembly(redfish_obj, assembly_info, args.file, args.index)
     elif args.command == "upload":
-        print("Writing data from '{}'...".format(args.file))
+        print(f"Writing data from '{args.file}'...")
         redfish_utilities.upload_assembly(redfish_obj, assembly_info, args.file, args.index)
     else:
         redfish_utilities.print_assembly(assembly_info, args.index)
-except Exception as e:
+except Exception as e:  # noqa: BLE001
     if args.debug:
-        logger.error("Caught exception:\n\n{}\n".format(traceback.format_exc()))
+        logger.error(f"Caught exception:\n\n{traceback.format_exc()}\n")
     exit_code = 1
     print(e)
 finally:

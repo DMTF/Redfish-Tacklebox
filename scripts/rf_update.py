@@ -13,24 +13,21 @@ Brief : This script uses the redfish_utilities module to perform updates
 
 import argparse
 import datetime
+import http.server
 import logging
 import os
 import re
-import redfish
-import redfish_utilities
 import shutil
 import socket
 import sys
 import threading
 import time
 import traceback
+
+import redfish
 from redfish.messages import RedfishPasswordChangeRequiredError
 
-if sys.version_info > (3,):
-    import http.server
-else:
-    import SimpleHTTPServer
-    import SocketServer
+import redfish_utilities
 
 WEB_SERVER_PORT = 8888
 WEB_SERVER_FOLDER = "rf_update_server"
@@ -47,22 +44,17 @@ def local_web_server(filepath):
     # Create a temporary folder and move the file to the folder
     try:
         shutil.rmtree(WEB_SERVER_FOLDER)
-    except Exception:
+    except Exception:   # noqa: BLE001, S110
         pass
     os.mkdir(WEB_SERVER_FOLDER)
     shutil.copy(filepath, WEB_SERVER_FOLDER)
     os.chdir(WEB_SERVER_FOLDER)
 
     # Create a web server and host it out of the temporary folder
-    if sys.version_info > (3,):
-        handler = http.server.SimpleHTTPRequestHandler
-        httpd = http.server.HTTPServer(("", WEB_SERVER_PORT), handler)
-    else:
-        handler = SimpleHTTPServer.SimpleHTTPRequestHandler
-        httpd = SocketServer.TCPServer(("", WEB_SERVER_PORT), handler)
+    handler = http.server.SimpleHTTPRequestHandler
+    httpd = http.server.HTTPServer(("", WEB_SERVER_PORT), handler)
     httpd.serve_forever()
 
-    return
 
 
 # Get the input arguments
@@ -145,9 +137,7 @@ try:
                 if groups.group(1) == "https":
                     remote_port = "443"
             s.connect((groups.group(2), int(remote_port)))
-            image_uri = "http://{}:{}/{}".format(
-                s.getsockname()[0], WEB_SERVER_PORT, args.image.rsplit(os.path.sep, 1)[-1]
-            )
+            image_uri = f"http://{s.getsockname()[0]}:{WEB_SERVER_PORT}/{args.image.rsplit(os.path.sep, 1)[-1]}"
             s.close()
             response = redfish_utilities.simple_update(
                 redfish_obj, image_uri, targets=targets, apply_time=args.applytime
@@ -161,11 +151,11 @@ try:
     response = redfish_utilities.poll_task_monitor(redfish_obj, response)
 
     # Display the results
-    print("")
+    print()
     redfish_utilities.print_error_payload(response)
-except Exception as e:
+except Exception as e:  # noqa: BLE001
     if args.debug:
-        logger.error("Caught exception:\n\n{}\n".format(traceback.format_exc()))
+        logger.error(f"Caught exception:\n\n{traceback.format_exc()}\n")
     exit_code = 1
     print(e)
 finally:
@@ -173,7 +163,7 @@ finally:
     os.chdir(start_path)
     try:
         shutil.rmtree(WEB_SERVER_FOLDER)
-    except Exception:
+    except Exception:   # noqa: BLE001, S110
         pass
     # Log out
     redfish_utilities.logout(redfish_obj)

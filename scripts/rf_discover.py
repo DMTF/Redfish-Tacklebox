@@ -13,8 +13,9 @@ Brief : This script uses the redfish module to discover Redfish services
 
 import argparse
 import re
-import redfish
 import sys
+
+import redfish
 
 # No arguments, but having help text is useful
 argget = argparse.ArgumentParser(description="A tool to discover Redfish services")
@@ -46,7 +47,7 @@ for service in services:
                 redfish_obj.root.get("ServiceIdentification", "N/A"),
             )
         )
-    except Exception:
-        print("{}: {}".format(service, services[service]))
+    except Exception:   # noqa: BLE001
+        print(f"{service}: {services[service]}")
 
 sys.exit(0)

@@ -12,13 +12,18 @@ Brief : This file contains the definitions and functionalities for interacting
         with the systems collection for a given Redfish service
 """
 
-import warnings
 import sys
-from .collections import get_collection_ids, get_collection_member, get_collection_members
+import warnings
+
+from . import config, exceptions
+from .collections import (
+    get_collection_ids,
+    get_collection_member,
+    get_collection_members,
+)
 from .messages import verify_response
 from .resets import reset_types
-from . import config
-from . import exceptions
+
 
 class RedfishSystemNotFoundError(exceptions.RedfishNotImplemented):
     """
@@ -26,7 +31,6 @@ class RedfishSystemNotFoundError(exceptions.RedfishNotImplemented):
     NOTE: A third party tool was using this directly; keeping the definition for backward compatibility
     """
 
-    pass
 
 _systems_uri_collection = "/redfish/v1/Systems"
 
@@ -90,9 +94,7 @@ def get_system_boot(context, system_id=None):
                     if boot_obj is None:
                         # Boot property only exists in settings, which is not expected
                         warnings.warn(
-                            "System '{}' only reports boot information in the settings resource.  Contact your vendor.".format(
-                                system_id
-                            )
+                            f"System '{system_id}' only reports boot information in the settings resource.  Contact your vendor."
                         )
                         boot_obj = system_settings.dict["Boot"]
                     else:
@@ -116,9 +118,7 @@ def get_system_boot(context, system_id=None):
                                     ]
                         if boot_ov_found:
                             warnings.warn(
-                                "System '{}' contains one or more boot override properties in the settings resource.  Contact your vendor.".format(
-                                    system_id
-                                )
+                                f"System '{system_id}' contains one or more boot override properties in the settings resource.  Contact your vendor."
                             )
                 break
 
@@ -164,21 +164,18 @@ def set_system_boot(
         "RemoteDrive",
         "UefiBootNext",
     ]
-    if ov_target is not None:
-        if ov_target not in ov_target_values:
-            raise ValueError(
-                "{} is not an allowable override target ({})".format(ov_target, ", ".join(ov_target_values))
-            )
+    if ov_target is not None and ov_target not in ov_target_values:
+        raise ValueError(
+            "{} is not an allowable override target ({})".format(ov_target, ", ".join(ov_target_values))
+        )
     ov_enabled_values = ["Disabled", "Once", "Continuous"]
-    if ov_enabled is not None:
-        if ov_enabled not in ov_enabled_values:
-            raise ValueError(
-                "{} is not an allowable override enabled ({})".format(ov_enabled, ", ".join(ov_enabled_values))
-            )
+    if ov_enabled is not None and ov_enabled not in ov_enabled_values:
+        raise ValueError(
+            "{} is not an allowable override enabled ({})".format(ov_enabled, ", ".join(ov_enabled_values))
+        )
     ov_mode_values = ["Legacy", "UEFI"]
-    if ov_mode is not None:
-        if ov_mode not in ov_mode_values:
-            raise ValueError("{} is not an allowable override mode ({})".format(ov_mode, ", ".join(ov_mode_values)))
+    if ov_mode is not None and ov_mode not in ov_mode_values:
+        raise ValueError("{} is not an allowable override mode ({})".format(ov_mode, ", ".join(ov_mode_values)))
 
     # Locate the system
     system = get_system(context, system_id)
@@ -216,9 +213,7 @@ def set_system_boot(
                 if settings_response.status < 400:
                     # Workaround successful; swap out the response object to return
                     warnings.warn(
-                        "System '{}' incorrectly required applying the boot override configuration to the settings resource.  Contact your vendor.".format(
-                            system_id
-                        )
+                        f"System '{system_id}' incorrectly required applying the boot override configuration to the settings resource.  Contact your vendor."
                     )
                     response = settings_response
                     break
@@ -246,7 +241,7 @@ def print_system_boot(boot):
     boot_strings = ["Target", "Enabled", "Mode", "UEFI Target", "Boot Next"]
     for index, boot_property in enumerate(boot_properties):
         if boot_property in boot:
-            out_string = "  {}: {}".format(boot_strings[index], boot[boot_property])
+            out_string = f"  {boot_strings[index]}: {boot[boot_property]}"
             allow_string = ""
             if boot_property + "@Redfish.AllowableValues" in boot:
                 allow_string = "; Allowable Values: {}".format(
@@ -254,7 +249,7 @@ def print_system_boot(boot):
                 )
             print(out_string + allow_string)
 
-    print("")
+    print()
 
 
 def get_system_reset_info(context, system_id=None, system=None):
@@ -320,9 +315,8 @@ def system_reset(context, system_id=None, reset_type=None):
 
     # Check that the values themselves are supported by the schema
     reset_type_values = reset_types
-    if reset_type is not None:
-        if reset_type not in reset_type_values:
-            raise ValueError("{} is not an allowable reset type ({})".format(reset_type, ", ".join(reset_type_values)))
+    if reset_type is not None and reset_type not in reset_type_values:
+        raise ValueError("{} is not an allowable reset type ({})".format(reset_type, ", ".join(reset_type_values)))
 
     # Locate the reset action
     reset_uri, reset_parameters = get_system_reset_info(context, system_id)
@@ -346,7 +340,7 @@ def system_reset(context, system_id=None, reset_type=None):
     response = context.post(reset_uri, body=payload)
     try:
         verify_response(response)
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         additional_message = ""
         if response.status == 400:
             # Append the list of valid reset types to 400 Bad Request responses
@@ -384,7 +378,7 @@ def print_virtual_media(virtual_media_list):
 
     if len(virtual_media_list) == 0:
         print("  No virtual media found")
-        print("")
+        print()
         return
 
     virtual_media_line_format = "  {:20s} | {}: {}"
@@ -397,7 +391,7 @@ def print_virtual_media(virtual_media_list):
                 if isinstance(prop_val, list):
                     prop_val = ", ".join([i for i in prop_val if i is not None])
                 print(virtual_media_line_format.format("", property, prop_val))
-        print("")
+        print()
 
 
 def insert_virtual_media(
@@ -423,9 +417,7 @@ def insert_virtual_media(
     if media_types is None:
         if image.lower().endswith(".iso"):
             media_types = ["CD", "DVD"]
-        elif image.lower().endswith(".img"):
-            media_types = ["USBStick"]
-        elif image.lower().endswith(".bin"):
+        elif image.lower().endswith(".img") or image.lower().endswith(".bin"):
             media_types = ["USBStick"]
 
     # Get the virtual media collection
@@ -464,7 +456,7 @@ def insert_virtual_media(
             try:
                 # Preference for using the InsertMedia action
                 response = context.post(media["Actions"]["#VirtualMedia.InsertMedia"]["target"], body=payload)
-            except Exception:
+            except Exception:   # noqa: BLE001
                 # Fallback to PATCH method
                 if "Inserted" not in payload:
                     payload["Inserted"] = True
@@ -474,12 +466,12 @@ def insert_virtual_media(
 
     # No matches found
     if media_id is not None:
-        reason = "'{}' not found or is already in use".format(media_id)
+        reason = f"'{media_id}' not found or is already in use"
     elif media_types is not None:
         reason = "No available slots of types {}".format(", ".join(media_types))
     else:
         reason = "No available slots"
-    raise exceptions.RedfishCollectionMemberNotFoundError("No acceptable virtual media: {}".format(reason))
+    raise exceptions.RedfishCollectionMemberNotFoundError(f"No acceptable virtual media: {reason}")
 
 
 def eject_virtual_media(context, media_id, system_id=None):
@@ -505,16 +497,15 @@ def eject_virtual_media(context, media_id, system_id=None):
             try:
                 # Preference for using the EjectMedia action
                 response = context.post(media["Actions"]["#VirtualMedia.EjectMedia"]["target"], body={})
-            except Exception:
+            except Exception:   # noqa: BLE001
                 # Fallback to PATCH method
                 payload = {"Image": None, "Inserted": False}
-                headers = None
                 response = context.patch(media["@odata.id"], body=payload, headers={"If-Match": media.get("@odata.etag")} if "@odata.etag" in media else None)
             verify_response(response)
             return response
 
     # No matches found
-    raise exceptions.RedfishCollectionMemberNotFoundError("No acceptable virtual media: '{}' not found".format(media_id))
+    raise exceptions.RedfishCollectionMemberNotFoundError(f"No acceptable virtual media: '{media_id}' not found")
 
 
 def _get_virtual_media_collection(context, system_id=None):
@@ -537,15 +528,14 @@ def _get_virtual_media_collection(context, system_id=None):
     if "VirtualMedia" in system:
         virtual_media_uri = system["VirtualMedia"]["@odata.id"]
     else:
-        if "Links" in system:
-            if "ManagedBy" in system["Links"]:
-                for manager in system["Links"]["ManagedBy"]:
-                    manager_resp = context.get(manager["@odata.id"])
-                    verify_response(manager_resp)
-                    if "VirtualMedia" in manager_resp.dict:
-                        # Get the first manager that contains virtual media
-                        virtual_media_uri = manager_resp.dict["VirtualMedia"]["@odata.id"]
-                        break
+        if "Links" in system and "ManagedBy" in system["Links"]:
+            for manager in system["Links"]["ManagedBy"]:
+                manager_resp = context.get(manager["@odata.id"])
+                verify_response(manager_resp)
+                if "VirtualMedia" in manager_resp.dict:
+                    # Get the first manager that contains virtual media
+                    virtual_media_uri = manager_resp.dict["VirtualMedia"]["@odata.id"]
+                    break
     if virtual_media_uri is None:
         raise exceptions.RedfishNotImplemented("System '{}' does not support virtual media".format(system["Id"]))
 
@@ -584,9 +574,7 @@ def get_system_bios(context, system_id=None):
         except Exception:
             if config.__workarounds__:
                 warnings.warn(
-                    "System '{}' BIOS resource contains the settings term, but no 'SettingsObject'.  Contact your vendor.  Workarounds exhausted for reading the settings data and falling back on using the active attributes.".format(
-                        system_id
-                    )
+                    f"System '{system_id}' BIOS resource contains the settings term, but no 'SettingsObject'.  Contact your vendor.  Workarounds exhausted for reading the settings data and falling back on using the active attributes."
                 )
             else:
                 raise
@@ -649,9 +637,7 @@ def _get_system_bios_settings(context, bios, system_id):
     else:
         if config.__workarounds__:
             warnings.warn(
-                "System '{}' BIOS resource contains the settings term, but no 'SettingsObject'.  Contact your vendor.  Attempting workarounds...".format(
-                    system_id
-                )
+                f"System '{system_id}' BIOS resource contains the settings term, but no 'SettingsObject'.  Contact your vendor.  Attempting workarounds..."
             )
             settings_uris = ["Settings", "SD"]
             for setting_ext in settings_uris:
@@ -660,17 +646,13 @@ def _get_system_bios_settings(context, bios, system_id):
                     break
             try:
                 verify_response(bios_settings)
-            except Exception:
+            except Exception:   # noqa: BLE001
                 raise exceptions.RedfishInvalidResponseData(
-                    "System '{}' BIOS resource contains the settings term, but no 'SettingsObject'.  Workarounds exhausted.  Contact your vendor.".format(
-                        system_id
-                    )
+                    f"System '{system_id}' BIOS resource contains the settings term, but no 'SettingsObject'.  Workarounds exhausted.  Contact your vendor."
                 ) from None
         else:
             raise exceptions.RedfishInvalidResponseData(
-                "System '{}' BIOS resource contains the settings term, but no 'SettingsObject'.  Contact your vendor, or retry with the '__workarounds__' flag.".format(
-                    system_id
-                )
+                f"System '{system_id}' BIOS resource contains the settings term, but no 'SettingsObject'.  Contact your vendor, or retry with the '__workarounds__' flag."
             )
 
     return bios_settings
@@ -697,7 +679,7 @@ def print_system_bios(current_settings, future_settings):
                 bios_line_format.format(attribute, str(current_settings[attribute]), str(current_settings[attribute]))
             )
 
-    print("")
+    print()
 
 
 def reset_system_bios(context, system_id=None):

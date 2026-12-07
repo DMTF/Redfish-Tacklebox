@@ -12,10 +12,11 @@ Brief : This file contains the definitions and functionalities for interacting
         with the log service for a given Redfish service
 """
 
-from .collections import get_collection_ids, get_collection_member, get_collection_members
-from .messages import verify_response
-from . import exceptions
 from enum import Enum
+
+from . import exceptions
+from .collections import get_collection_ids, get_collection_member
+from .messages import verify_response
 
 
 class log_container(Enum):
@@ -144,11 +145,11 @@ def get_log_entries(
     if first is not None:
         query["$skip"] = str(first)
     if start_time is not None and end_time is not None:
-        query["$filter"] = "Created ge '{}' and Created le '{}'".format(start_time, end_time)
+        query["$filter"] = f"Created ge '{start_time}' and Created le '{end_time}'"
     elif start_time is not None:
-        query["$filter"] = "Created ge '{}'".format(start_time)
+        query["$filter"] = f"Created ge '{start_time}'"
     elif end_time is not None:
-        query["$filter"] = "Created le '{}'".format(end_time)
+        query["$filter"] = f"Created le '{end_time}'"
     if not query:
         query = None
     log_entry_col = context.get(log_service["Entries"]["@odata.id"], args=query)

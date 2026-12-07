@@ -14,8 +14,9 @@ Brief : This script performs POST operations with event payloads to help verify
 
 import argparse
 import json
-import requests
 from datetime import datetime
+
+import requests
 
 event_headers = {"Content-Type": "application/json"}
 
@@ -108,4 +109,4 @@ if args.header:
 
 # Send the request
 response = requests.post(args.listener, json=event_payload, headers=event_headers, timeout=15, verify=False)
-print("Listener responded with {} {}".format(response.status_code, response.reason))
+print(f"Listener responded with {response.status_code} {response.reason}")

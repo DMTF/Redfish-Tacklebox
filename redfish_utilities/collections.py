@@ -12,9 +12,8 @@ Brief : This file contains the definitions and functionalities for performing
         operations with resource collections
 """
 
+from . import config, exceptions
 from .messages import verify_response
-from . import config
-from . import exceptions
 
 
 def get_collection_ids(context, collection_uri):
@@ -33,7 +32,7 @@ def get_collection_ids(context, collection_uri):
     avail_members = []
     collection = context.get(collection_uri)
     if collection.status == 404:
-        raise exceptions.RedfishNotImplemented("Service does not contain a collection at URI {}".format(collection_uri))
+        raise exceptions.RedfishNotImplemented(f"Service does not contain a collection at URI {collection_uri}")
     verify_response(collection)
     while True:
         for member in collection.dict["Members"]:
@@ -98,7 +97,7 @@ def get_collection_members(context, collection_uri):
 
     try:
         use_expand = context.root_resp.dict["ProtocolFeaturesSupported"]["ExpandQuery"]["NoLinks"]
-    except Exception:
+    except Exception:   # noqa: BLE001
         use_expand = False
     if config.__skip_expand__:
         use_expand = False
@@ -106,7 +105,7 @@ def get_collection_members(context, collection_uri):
     members = []
     collection = context.get(collection_uri, args={"$expand": "."} if use_expand else None)
     if collection.status == 404:
-        raise exceptions.RedfishNotImplemented("Service does not contain a collection at URI {}".format(collection_uri))
+        raise exceptions.RedfishNotImplemented(f"Service does not contain a collection at URI {collection_uri}")
     verify_response(collection)
     while True:
         for member in collection.dict["Members"]:
